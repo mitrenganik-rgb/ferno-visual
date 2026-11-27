@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "fernovisual",
+  "version": "${version}",
+  "name": "FERNO VISUAL",
+  "description": "Огненные визуалы и HUD. t.me/FernoVisual",
+  "icon": "assets/fernovisual/icon.png",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.ferno.visual.FernoClient"] },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
