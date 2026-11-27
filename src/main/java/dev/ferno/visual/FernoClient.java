@@ -50,6 +50,9 @@ public class FernoClient implements ClientModInitializer {
         while (menuKey.wasPressed()) {
             if (client.currentScreen == null) client.setScreen(new FernoScreen());
         }
+        Optimizer.tick(client);
+        autoSprint(client);
+        if (Config.Module.PREDICT.enabled && !client.isPaused()) Predictions.tick(client);
         // Угли вокруг своего персонажа
         if (Config.Module.FIRE.enabled && client.world != null && client.player != null
                 && !client.isPaused() && random.nextInt(3) == 0) {
@@ -58,6 +61,17 @@ public class FernoClient implements ClientModInitializer {
                     client.player.getY() + random.nextDouble() * 0.6,
                     client.player.getZ() + (random.nextDouble() - 0.5) * 5,
                     0, 0.02, 0);
+        }
+    }
+
+    /** Включает бег, когда идёшь вперёд. Те же условия, что и у обычного бега */
+    private void autoSprint(MinecraftClient client) {
+        var player = client.player;
+        if (!Config.Module.AUTOSPRINT.enabled || player == null || client.currentScreen != null) return;
+        if (client.options.forwardKey.isPressed() && !player.isSneaking() && !player.isUsingItem()
+                && !player.horizontalCollision && player.getHungerManager().getFoodLevel() > 6
+                && !player.isSprinting()) {
+            player.setSprinting(true);
         }
     }
 
