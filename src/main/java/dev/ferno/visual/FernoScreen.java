@@ -5,6 +5,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.ingame.InventoryScreen;
 import net.minecraft.client.input.CharInput;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.option.KeyBinding;
@@ -18,7 +19,8 @@ import java.util.Locale;
 public class FernoScreen extends Screen {
     private static final int W = 430, H = 270, SIDE = 112;
     private static final int WHITE = 0xFFFFFFFF, GRAY = 0xFFAAADB5, DIM = 0xFF8C8F98;
-    private static final int SETTINGS_HEIGHT = 262;
+    private static final int SETTINGS_HEIGHT = 190;
+    private static final int PANEL_W = 164, PANEL_GAP = 6;
     private static Config.Tab tab = Config.Tab.VISUAL;
 
     private String search = "";
@@ -31,6 +33,14 @@ public class FernoScreen extends Screen {
     private boolean profileOpen;
     private long profileSince;
 
+    // панель настроек функции справа
+    private Config.Module opened;
+    private int panelScroll;
+    private Setting dragging;
+    private Setting keyCapture;
+    private boolean binding;       // ждём клавишу для bind
+    private int pendingBind;       // выбрана, ждём Enter
+
     public FernoScreen() {
         super(Text.literal("FERNO VISUAL"));
     }
@@ -41,9 +51,10 @@ public class FernoScreen extends Screen {
     }
 
     private void layout() {
-        float fit = Math.min((width - 8) / (float) W, (height - 8) / (float) H);
+        int total = W + (opened == null ? 0 : PANEL_GAP + PANEL_W);
+        float fit = Math.min((width - 8) / (float) total, (height - 8) / (float) H);
         scale = Math.max(0.4f, Math.min(Config.menuScale / 100f, fit));
-        left = Math.round((width - W * scale) / 2);
+        left = Math.round((width - total * scale) / 2);
         top = Math.round((height - H * scale) / 2);
         pendingScale = Config.menuScale;
     }
@@ -76,21 +87,29 @@ public class FernoScreen extends Screen {
         return tab == Config.Tab.SETTINGS && search.isEmpty();
     }
 
-    private static int cardWidth() {
-        return (W - SIDE - 24) / 2;
+    private boolean cosmeticOpen() {
+        return tab == Config.Tab.COSMETIC && search.isEmpty();
     }
 
-    private static int cardX(int i) {
-        return SIDE + 8 + (i % 2) * (cardWidth() + 8);
+    private int columns() {
+        return cosmeticOpen() ? 1 : 2;
+    }
+
+    private int cardWidth() {
+        return cosmeticOpen() ? 156 : (W - SIDE - 24) / 2;
+    }
+
+    private int cardX(int i) {
+        return SIDE + 8 + (i % columns()) * (cardWidth() + 8);
     }
 
     private int cardY(int i) {
-        return 42 + (i / 2) * 36 - scroll;
+        return 42 + (i / columns()) * 36 - scroll;
     }
 
     private int maxScroll() {
         if (settingsOpen()) return Math.max(0, SETTINGS_HEIGHT - (H - 58));
-        return Math.max(0, (visible().size() + 1) / 2 * 36 - (H - 48));
+        return Math.max(0, (visible().size() + columns() - 1) / columns() * 36 - (H - 48));
     }
 
     private static String version() {
@@ -114,6 +133,14 @@ public class FernoScreen extends Screen {
                 layout();
             }
         }
+        if (dragging != null) {
+            if (Draw.mouseDown()) {
+                moveSetting(localX(mouseX));
+            } else {
+                dragging = null;
+                Config.save();
+            }
+        }
 
         c.getMatrices().pushMatrix();
         c.getMatrices().translate((float) left, (float) top);
@@ -130,7 +157,7 @@ public class FernoScreen extends Screen {
         // Разделы
         int i = 0;
         for (Config.Tab t : Config.Tab.values()) {
-            int y = 44 + i++ * 23;
+            int y = 42 + i++ * 22;
             if (t == tab) {
                 Draw.round(c, 7, y, SIDE - 14, 20, 7, 0x30FFFFFF);
                 c.fill(3, y + 4, 5, y + 16, Config.accent());
@@ -161,7 +188,10 @@ public class FernoScreen extends Screen {
         } else {
             renderModules(c);
         }
+        if (opened != null) renderOptions(c);
         c.getMatrices().popMatrix();
+
+        if (cosmeticOpen()) renderModel(c, mouseX, mouseY);
 
         if (profileOpen) renderProfile(c);
     }
@@ -169,16 +199,238 @@ public class FernoScreen extends Screen {
     private void renderModules(DrawContext c) {
         List<Config.Module> list = visible();
         if (list.isEmpty()) Draw.text(c, "Ничего не найдено", SIDE + 10, 48, GRAY);
-        c.enableScissor(SIDE + 1, 39, W, H - 6);
+        c.enableScissor(SIDE + 1, 39, W, H - 16);
         for (int k = 0; k < list.size(); k++) {
             Config.Module m = list.get(k);
             int x = cardX(k), y = cardY(k), cw = cardWidth();
+            if (m == opened) Draw.round(c, x - 1, y - 1, cw + 2, 32, 10, Draw.alpha(Config.accent(), 200));
             Draw.round(c, x, y, cw, 30, 9, m.enabled ? 0x38FFFFFF : 0x18FFFFFF);
-            Draw.text(c, Draw.trim(m.title, cw - 40), x + 8, y + 10, WHITE);
-            Draw.round(c, x + cw - 29, y + 8, 23, 13, 6, m.enabled ? Config.accent() : 0x90000000);
-            Draw.round(c, x + cw - (m.enabled ? 17 : 27), y + 10, 9, 9, 4, m.enabled ? WHITE : DIM);
+            boolean blocked = m.blockedOnFuntime() && Config.onFuntime();
+            String small = blocked ? "на FunTime выключено"
+                    : m.bind != 0 ? "bind: " + Keys.name(m.bind) : null;
+            Draw.text(c, Draw.trim(m.title, cw - 40), x + 8, y + (small == null ? 10 : 4), WHITE);
+            if (small != null) Draw.text(c, small, x + 8, y + 17, blocked ? 0xFFFF7766 : DIM);
+            Draw.pill(c, x + cw - 29, y + 8, m.enabled);
         }
         c.disableScissor();
+        Draw.text(c, "ЛКМ вкл/выкл  •  ПКМ настройки", SIDE + 10, H - 14, DIM);
+    }
+
+    // ───── панель настроек функции ─────
+
+    private static final int OPT_X = W + PANEL_GAP;
+    private static final int OPT_TOP = 46, OPT_BOTTOM = H - 44;
+
+    private static int settingHeight(Setting s) {
+        return switch (s.kind) {
+            case SLIDER -> 28;
+            case CHOICE, KEY -> 32;
+            default -> 21;
+        };
+    }
+
+    private int noteLines(Config.Module m) {
+        return wrap(m.note, PANEL_W - 18).size();
+    }
+
+    private int maxPanelScroll() {
+        int total = noteLines(opened) * 11 + 6;
+        for (Setting s : opened.settings) total += settingHeight(s);
+        return Math.max(0, total - (OPT_BOTTOM - 28));
+    }
+
+    private static List<String> wrap(String text, int max) {
+        List<String> lines = new ArrayList<>();
+        String line = "";
+        for (String word : text.split(" ")) {
+            String next = line.isEmpty() ? word : line + " " + word;
+            if (!line.isEmpty() && Draw.width(next) > max) {
+                lines.add(line);
+                line = word;
+            } else {
+                line = next;
+            }
+        }
+        if (!line.isEmpty()) lines.add(line);
+        return lines;
+    }
+
+    private void renderOptions(DrawContext c) {
+        Draw.round(c, OPT_X, 0, PANEL_W, H, 14, panel(25));
+        Draw.text(c, Draw.trim(opened.title, PANEL_W - 34), OPT_X + 10, 10, Config.accent());
+        Draw.text(c, "×", OPT_X + PANEL_W - 16, 10, WHITE);
+        c.fill(OPT_X + 8, 25, OPT_X + PANEL_W - 8, 26, 0x30FFFFFF);
+
+        c.enableScissor(OPT_X, 28, OPT_X + PANEL_W, OPT_BOTTOM);
+        int y = 30 - panelScroll;
+        for (String line : wrap(opened.note, PANEL_W - 18)) {
+            Draw.text(c, line, OPT_X + 10, y, DIM);
+            y += 11;
+        }
+        y += 6;
+        int x = OPT_X + 10, w = PANEL_W - 20;
+        for (Setting s : opened.settings) {
+            switch (s.kind) {
+                case TOGGLE -> {
+                    Draw.text(c, Draw.trim(s.title, w - 28), x, y + 3, WHITE);
+                    Draw.pill(c, x + w - 23, y + 1, s.on());
+                }
+                case SLIDER -> {
+                    Draw.text(c, s.title + ": " + s.value + s.suffix, x, y, WHITE);
+                    Draw.round(c, x, y + 16, w, 4, 2, 0x60000000);
+                    int filled = Math.round(w * (s.value - s.min) / (float) (s.max - s.min));
+                    if (filled > 0) Draw.round(c, x, y + 16, filled, 4, 2, Config.accent());
+                    Draw.circle(c, x + filled - 5, y + 13, 10, WHITE);
+                }
+                case CHOICE -> {
+                    Draw.text(c, s.title, x, y, GRAY);
+                    Draw.round(c, x, y + 12, w, 17, 7, 0x30FFFFFF);
+                    Draw.text(c, "‹", x + 6, y + 15, WHITE);
+                    Draw.center(c, s.options[s.value], x + w / 2, y + 15, WHITE);
+                    Draw.text(c, "›", x + w - 10, y + 15, WHITE);
+                }
+                case KEY -> {
+                    Draw.text(c, Draw.trim(s.title, w), x, y, GRAY);
+                    Draw.round(c, x, y + 12, w, 17, 7, keyCapture == s ? Draw.alpha(Config.accent(), 150) : 0x30FFFFFF);
+                    Draw.center(c, keyCapture == s ? "Нажми клавишу..." : Keys.name(s.value), x + w / 2, y + 15, WHITE);
+                }
+                case ACTION -> {
+                    Draw.round(c, x, y, w, 17, 7, 0x40FFFFFF);
+                    Draw.center(c, s.title, x + w / 2, y + 3, WHITE);
+                }
+            }
+            y += settingHeight(s);
+        }
+        c.disableScissor();
+
+        // bind внизу панели
+        c.fill(OPT_X + 8, H - 40, OPT_X + PANEL_W - 8, H - 39, 0x30FFFFFF);
+        String label;
+        if (binding) {
+            label = pendingBind == 0 ? "Нажми клавишу..." : Keys.name(pendingBind) + " → Enter";
+        } else {
+            label = opened.bind == 0 ? "bind" : "bind: " + Keys.name(opened.bind);
+        }
+        Draw.text(c, Draw.trim(label, PANEL_W - 62), x, H - 30, binding ? Config.accent() : WHITE);
+        Draw.round(c, OPT_X + PANEL_W - 28, H - 34, 19, 18, 7, binding ? Config.accent() : 0x45FFFFFF);
+        Draw.center(c, "+", OPT_X + PANEL_W - 18, H - 30, WHITE);
+        if (opened.bind != 0 && !binding) {
+            Draw.round(c, OPT_X + PANEL_W - 50, H - 34, 19, 18, 7, 0x25FFFFFF);
+            Draw.center(c, "×", OPT_X + PANEL_W - 40, H - 30, GRAY);
+        }
+        Draw.text(c, binding ? "Esc отмена" : opened == Config.Module.AUTOSWAP
+                ? "Кнопка делает свап" : "Кнопка вкл/выкл", x, H - 13, DIM);
+    }
+
+    private void open(Config.Module m) {
+        opened = m == opened ? null : m;
+        panelScroll = 0;
+        binding = false;
+        keyCapture = null;
+        layout();
+    }
+
+    private void clickOptions(double mx, double my) {
+        if (inside(mx, my, OPT_X + PANEL_W - 24, 4, 20, 20)) {
+            open(opened);
+            return;
+        }
+        if (inside(mx, my, OPT_X + PANEL_W - 28, H - 34, 19, 18)) {
+            binding = true;
+            pendingBind = 0;
+            return;
+        }
+        if (opened.bind != 0 && inside(mx, my, OPT_X + PANEL_W - 50, H - 34, 19, 18)) {
+            opened.bind = 0;
+            Config.save();
+            return;
+        }
+        if (my < 28 || my >= OPT_BOTTOM) return;
+        int y = 30 - panelScroll + noteLines(opened) * 11 + 6;
+        int x = OPT_X + 10, w = PANEL_W - 20;
+        for (Setting s : opened.settings) {
+            int h = settingHeight(s);
+            if (inside(mx, my, x - 6, y, w + 12, h)) {
+                switch (s.kind) {
+                    case TOGGLE -> s.value = s.on() ? 0 : 1;
+                    case SLIDER -> {
+                        dragging = s;
+                        moveSetting(mx);
+                    }
+                    case CHOICE -> {
+                        int step = mx < x + w / 2.0 ? -1 : 1;
+                        s.value = Math.floorMod(s.value + step, s.options.length);
+                    }
+                    case KEY -> keyCapture = s;
+                    case ACTION -> action(s);
+                }
+                if (opened == Config.Module.LOWHP) Hud.previewUntil = System.currentTimeMillis() + 1500;
+                Config.save();
+                return;
+            }
+            y += h;
+        }
+    }
+
+    private void action(Setting s) {
+        if (opened == Config.Module.CROSSHAIR && s.id.equals("draw")) {
+            client.setScreen(new CrosshairScreen());
+        } else if (opened == Config.Module.HAND) {
+            for (Setting other : opened.settings) other.value = other.def;
+        } else if (opened == Config.Module.FAKEPLAYER) {
+            Features.moveBot();
+        }
+    }
+
+    private void moveSetting(double mx) {
+        double v = Math.max(0, Math.min(1, (mx - OPT_X - 10) / (PANEL_W - 20.0)));
+        dragging.value = dragging.min + (int) Math.round(v * (dragging.max - dragging.min));
+        if (opened == Config.Module.LOWHP) Hud.previewUntil = System.currentTimeMillis() + 1500;
+    }
+
+    // ───── вкладка Cosmetic: модель персонажа с крыльями ─────
+
+    private int screenX(double x) {
+        return (int) Math.round(left + x * scale);
+    }
+
+    private int screenY(double y) {
+        return (int) Math.round(top + y * scale);
+    }
+
+    private void renderModel(DrawContext c, int mouseX, int mouseY) {
+        int bx = SIDE + 174, by = 42, bw = W - bx - 8, bh = H - 60;
+        int x1 = screenX(bx), y1 = screenY(by), x2 = screenX(bx + bw), y2 = screenY(by + bh);
+        Draw.round(c, x1, y1, x2 - x1, y2 - y1, Math.round(10 * scale), 0x30000000);
+        if (client.player == null) {
+            Draw.center(c, "Модель видна в мире", (x1 + x2) / 2, (y1 + y2) / 2, GRAY);
+            return;
+        }
+        int cx = (x1 + x2) / 2;
+        int size = Math.max(10, Math.round(70 * scale));
+        if (Config.Module.WINGS.enabled) {
+            int style = Config.Module.WINGS.value("style");
+            int color = Config.tint(Config.Module.WINGS.value("color"));
+            if (style == 1 && Config.Module.WINGS.value("color") == 0) color = 0xFFF4F6FF;
+            float k = size * Config.Module.WINGS.value("size") / 100f;
+            double flap = 0.88 + 0.12 * Math.sin(System.currentTimeMillis() / 330.0);
+            int shoulder = (y1 + y2) / 2 - Math.round(size * 0.36f);
+            float[][] shape = Shapes.WINGS[style];
+            float minX = 0, maxX = 1.05f, minY = -0.46f, maxY = 0.62f;
+            for (int side = -1; side <= 1; side += 2) {
+                float[][] pts = new float[shape.length][];
+                for (int i = 0; i < shape.length; i++) {
+                    float u = (shape[i][0] - minX) / (maxX - minX);
+                    pts[i] = new float[]{side < 0 ? 1 - u : u, (maxY - shape[i][1]) / (maxY - minY)};
+                }
+                int ww = Math.max(1, (int) Math.round((maxX - minX) * k * flap));
+                int wh = Math.max(1, Math.round((maxY - minY) * k));
+                Draw.polygon(c, Shapes.WING_NAMES[style] + side, pts, side < 0 ? cx - ww - 2 : cx + 2,
+                        shoulder - Math.round(maxY * k), ww, wh, Draw.alpha(color, 225));
+            }
+        }
+        InventoryScreen.drawEntity(c, x1, y1, x2, y2, size, 0.0625f, mouseX, mouseY, client.player);
+        Draw.center(c, Config.Module.PATRIK.enabled ? "Patrik бегает за тобой" : "Предпросмотр", cx, y2 - 13, GRAY);
     }
 
     // строки настроек: y считается от начала прокручиваемой области
@@ -193,22 +445,17 @@ public class FernoScreen extends Screen {
         Draw.text(c, "Цвет клиента", x, row(2), WHITE);
         for (int k = 0; k < Config.COLORS.length; k++) {
             int cx = x + (k % 12) * 25;
-            if (k == Config.color) Draw.round(c, cx - 2, row(16), 22, 22, 11, WHITE);
-            Draw.round(c, cx, row(18), 18, 18, 9, Config.COLORS[k]);
+            if (k == Config.color) Draw.circle(c, cx - 2, row(16), 22, WHITE);
+            Draw.circle(c, cx, row(18), 18, Config.COLORS[k]);
         }
         drawSlider(c, 0, "Размер меню: " + pendingScale + "%", (pendingScale - 70) / 60f, 46);
         drawSlider(c, 1, "Прозрачность фона: " + (100 - Config.menuOpacity) + "%",
                 (100 - Config.menuOpacity) / 70f, 76);
 
-        Draw.text(c, "Low HP", x, row(110), Config.accent());
-        drawSlider(c, 2, "Яркость свечения: " + Config.lowHpOpacity + "%", (Config.lowHpOpacity - 10) / 90f, 124);
-        drawSlider(c, 3, "Включать при сердцах: " + Config.lowHpHearts, (Config.lowHpHearts - 1) / 9f, 154);
-        button(c, x, row(186), 145, "Пульсация: " + (Config.lowHpPulse ? "вкл" : "выкл"));
-        button(c, x + 152, row(186), 145, "Цвет: " + (Config.lowHpAccent ? "клиента" : "красный"));
-
-        Draw.text(c, "HUD: открой чат (T) и тяни мышкой", x, row(214), GRAY);
-        button(c, x, row(230), 297, "Сбросить позиции HUD");
-        Draw.text(c, "Список прокручивается колёсиком", x, row(250), DIM);
+        button(c, x, row(110), 297, "Своё главное меню: " + (Config.customMenu ? "вкл" : "выкл"));
+        Draw.text(c, "HUD: открой чат (T) и тяни мышкой", x, row(138), GRAY);
+        button(c, x, row(154), 297, "Сбросить позиции HUD");
+        Draw.text(c, "Настройки функций: ПКМ по функции", x, row(178), DIM);
         c.disableScissor();
 
         Draw.text(c, "FERNO VISUAL v" + version() + "  •  Minecraft 1.21.11", x, H - 15, DIM);
@@ -220,7 +467,7 @@ public class FernoScreen extends Screen {
         Draw.round(c, x, row(y + 16), 297, 4, 2, 0x60000000);
         int filled = Math.round(297 * Math.max(0, Math.min(1, value)));
         if (filled > 0) Draw.round(c, x, row(y + 16), filled, 4, 2, Config.accent());
-        Draw.round(c, x + filled - 5, row(y + 13), 10, 10, 5, WHITE);
+        Draw.circle(c, x + filled - 5, row(y + 13), 10, WHITE);
     }
 
     private void button(DrawContext c, int x, int y, int w, String label) {
@@ -232,13 +479,10 @@ public class FernoScreen extends Screen {
         double v = Math.max(0, Math.min(1, (mx - SIDE - 10) / 297.0));
         if (slider == 0) pendingScale = 70 + (int) Math.round(v * 60);
         if (slider == 1) Config.menuOpacity = 100 - (int) Math.round(v * 70);
-        if (slider == 2) Config.lowHpOpacity = 10 + (int) Math.round(v * 90);
-        if (slider == 3) Config.lowHpHearts = 1 + (int) Math.round(v * 9);
-        if (slider >= 2) Hud.previewUntil = System.currentTimeMillis() + 1500;
     }
 
     private void avatar(DrawContext c, int x, int y, int size) {
-        Draw.round(c, x, y, size, size, size / 2, Config.accent());
+        Draw.circle(c, x, y, size, Config.accent());
         String name = client.getSession().getUsername();
         String letter = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT);
         Draw.text(c, letter, x + (size - Draw.width(letter)) / 2, y + size / 2 - 5, WHITE);
@@ -257,7 +501,7 @@ public class FernoScreen extends Screen {
         Draw.round(c, 0, 0, 130, H, 14, panel(40));
         Draw.text(c, "Профиль", 10, 10, GRAY);
         Draw.text(c, "×", 114, 10, WHITE);
-        Draw.round(c, 40, 30, 50, 50, 25, WHITE);
+        Draw.circle(c, 40, 30, 50, WHITE);
         avatar(c, 42, 32, 46);
         String name = Draw.trim(client.getSession().getUsername(), 114);
         Draw.text(c, name, (130 - Draw.width(name)) / 2, 88, Config.accent());
@@ -288,7 +532,19 @@ public class FernoScreen extends Screen {
 
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
-        if (click.button() != 0) return super.mouseClicked(click, doubled);
+        // ждём кнопку мыши для bind
+        if (binding) {
+            pendingBind = Keys.mouse(click.button());
+            return true;
+        }
+        if (keyCapture != null) {
+            keyCapture.value = Keys.mouse(click.button());
+            keyCapture = null;
+            Config.save();
+            return true;
+        }
+        if (click.button() != 0 && click.button() != 1) return super.mouseClicked(click, doubled);
+        boolean rightButton = click.button() == 1;
         double mx = localX(click.x()), my = localY(click.y());
 
         if (profileOpen) {
@@ -298,35 +554,47 @@ public class FernoScreen extends Screen {
                 return true;
             }
         }
-        if (inside(mx, my, 4, H - 36, SIDE - 8, 32)) {
-            profileOpen = !profileOpen;
-            profileSince = System.currentTimeMillis();
+        if (opened != null && inside(mx, my, OPT_X, 0, PANEL_W, H)) {
+            if (!rightButton) clickOptions(mx, my);
             return true;
         }
-        profileOpen = false;
-
-        searchFocused = inside(mx, my, W - 138, 9, 130, 20);
-        if (searchFocused) return true;
-
-        int i = 0;
-        for (Config.Tab t : Config.Tab.values()) {
-            if (inside(mx, my, 7, 44 + i++ * 23, SIDE - 14, 20)) {
-                tab = t;
-                search = "";
-                scroll = 0;
+        if (!rightButton) {
+            if (inside(mx, my, 4, H - 36, SIDE - 8, 32)) {
+                profileOpen = !profileOpen;
+                profileSince = System.currentTimeMillis();
                 return true;
+            }
+            profileOpen = false;
+
+            searchFocused = inside(mx, my, W - 138, 9, 130, 20);
+            if (searchFocused) return true;
+
+            int i = 0;
+            for (Config.Tab t : Config.Tab.values()) {
+                if (inside(mx, my, 7, 42 + i++ * 22, SIDE - 14, 20)) {
+                    tab = t;
+                    search = "";
+                    scroll = 0;
+                    if (opened != null) open(opened);
+                    return true;
+                }
             }
         }
         if (settingsOpen()) {
-            if (inside(mx, my, SIDE, 39, W - SIDE, H - 59)) clickSettings(mx, my);
+            if (!rightButton && inside(mx, my, SIDE, 39, W - SIDE, H - 59)) clickSettings(mx, my);
             return true;
         }
-        if (inside(mx, my, SIDE, 39, W - SIDE, H - 45)) {
+        if (inside(mx, my, SIDE, 39, W - SIDE, H - 55)) {
             List<Config.Module> list = visible();
             for (int k = 0; k < list.size(); k++) {
                 if (inside(mx, my, cardX(k), cardY(k), cardWidth(), 30)) {
-                    list.get(k).enabled = !list.get(k).enabled;
-                    Config.save();
+                    Config.Module m = list.get(k);
+                    if (rightButton) {
+                        open(m);
+                    } else {
+                        m.enabled = !m.enabled;
+                        Config.save();
+                    }
                     return true;
                 }
             }
@@ -343,7 +611,7 @@ public class FernoScreen extends Screen {
                 return;
             }
         }
-        int[] sliders = {46, 76, 124, 154};
+        int[] sliders = {46, 76};
         for (int k = 0; k < sliders.length; k++) {
             if (inside(mx, my, x - 6, row(sliders[k] + 10), 309, 16)) {
                 slider = k;
@@ -351,17 +619,22 @@ public class FernoScreen extends Screen {
                 return;
             }
         }
-        if (inside(mx, my, x, row(186), 145, 18)) Config.lowHpPulse = !Config.lowHpPulse;
-        else if (inside(mx, my, x + 152, row(186), 145, 18)) Config.lowHpAccent = !Config.lowHpAccent;
-        else if (inside(mx, my, x, row(230), 297, 18)) {
+        if (inside(mx, my, x, row(110), 297, 18)) {
+            Config.customMenu = !Config.customMenu;
+        } else if (inside(mx, my, x, row(154), 297, 18)) {
             for (Config.Element e : Config.Element.values()) e.x = e.y = -1;
-        } else return;
-        Hud.previewUntil = System.currentTimeMillis() + 1500;
+        } else {
+            return;
+        }
         Config.save();
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+        if (opened != null && localX(mouseX) >= OPT_X) {
+            panelScroll = Math.max(0, Math.min(maxPanelScroll(), panelScroll - (int) (vertical * 18)));
+            return true;
+        }
         scroll = Math.max(0, Math.min(maxScroll(), scroll - (int) (vertical * 18)));
         return true;
     }
@@ -378,6 +651,31 @@ public class FernoScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyInput input) {
+        if (binding) {
+            if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
+                binding = false;
+            } else if (input.key() == GLFW.GLFW_KEY_ENTER || input.key() == GLFW.GLFW_KEY_KP_ENTER) {
+                if (pendingBind != 0) {
+                    opened.bind = pendingBind;
+                    // у Auto swap кнопка делает свап, поэтому функцию сразу включаем
+                    if (opened == Config.Module.AUTOSWAP) opened.enabled = true;
+                    Features.ignoreHeld(opened);
+                    Config.save();
+                }
+                binding = false;
+            } else if (input.key() != GLFW.GLFW_KEY_RIGHT_SHIFT && input.key() > 0) {
+                pendingBind = input.key();
+            }
+            return true;
+        }
+        if (keyCapture != null) {
+            if (input.key() != GLFW.GLFW_KEY_ESCAPE && input.key() > 0) {
+                keyCapture.value = input.key();
+                Config.save();
+            }
+            keyCapture = null;
+            return true;
+        }
         if (input.key() == GLFW.GLFW_KEY_RIGHT_SHIFT) {
             close();
             return true;

@@ -7,6 +7,7 @@
   "icon": "assets/fernovisual/icon.png",
   "environment": "client",
   "entrypoints": { "client": ["dev.ferno.visual.FernoClient"] },
+  "mixins": ["fernovisual.mixins.json"],
   "depends": {
     "fabricloader": ">=0.18.1",
     "minecraft": "1.21.11",

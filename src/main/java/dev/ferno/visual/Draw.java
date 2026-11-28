@@ -11,7 +11,6 @@ import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 public final class Draw {
-    public static final Identifier LOGO = Identifier.of("fernovisual", "textures/logo.png");
     private static final Style FONT = Style.EMPTY.withFont(
             new StyleSpriteSource.Font(Identifier.of("fernovisual", "ui")));
 
@@ -28,6 +27,10 @@ public final class Draw {
         c.drawText(MinecraftClient.getInstance().textRenderer, styled(s), x, y, color, false);
     }
 
+    public static void center(DrawContext c, String s, int cx, int y, int color) {
+        text(c, s, cx - width(s) / 2, y, color);
+    }
+
     public static String trim(String s, int max) {
         while (!s.isEmpty() && width(s) > max) s = s.substring(0, s.offsetByCodePoints(s.length(), -1));
         return s;
@@ -38,20 +41,69 @@ public final class Draw {
         return (Math.max(0, Math.min(255, a)) << 24) | (color & 0xFFFFFF);
     }
 
-    /** Прямоугольник со скруглёнными углами */
+    /** Сколько настоящих пикселей экрана в одной единице интерфейса */
+    private static float density(DrawContext c) {
+        return MinecraftClient.getInstance().getWindow().getScaleFactor() * Math.abs(c.getMatrices().m00());
+    }
+
+    private static void sprite(DrawContext c, Tex.Sprite s, int x, int y, int w, int h,
+                               int u, int v, int rw, int rh, int color) {
+        c.drawTexture(RenderPipelines.GUI_TEXTURED, s.id(), x, y, (float) u, (float) v, w, h, rw, rh, s.w(), s.h(), color);
+    }
+
+    /** Прямоугольник с гладкими скруглёнными углами */
     public static void round(DrawContext c, int x, int y, int w, int h, int r, int color) {
         r = Math.min(r, Math.min(w, h) / 2);
-        c.fill(x, y + r, x + w, y + h - r, color);
-        for (int i = 0; i < r; i++) {
-            double dy = r - i - 0.5;
-            int cut = r - (int) Math.round(Math.sqrt(r * r - dy * dy));
-            c.fill(x + cut, y + i, x + w - cut, y + i + 1, color);
-            c.fill(x + cut, y + h - i - 1, x + w - cut, y + h - i, color);
+        if (r <= 0) {
+            c.fill(x, y, x + w, y + h, color);
+            return;
         }
+        int half = Math.max(2, Math.min(256, Math.round(r * density(c))));
+        Tex.Sprite s = Tex.circle(half * 2);
+        sprite(c, s, x, y, r, r, 0, 0, half, half, color);
+        sprite(c, s, x + w - r, y, r, r, half, 0, half, half, color);
+        sprite(c, s, x, y + h - r, r, r, 0, half, half, half, color);
+        sprite(c, s, x + w - r, y + h - r, r, r, half, half, half, half, color);
+        if (w > 2 * r) {
+            c.fill(x + r, y, x + w - r, y + r, color);
+            c.fill(x + r, y + h - r, x + w - r, y + h, color);
+        }
+        if (h > 2 * r) c.fill(x, y + r, x + w, y + h - r, color);
+    }
+
+    /** Гладкий круг диаметром d */
+    public static void circle(DrawContext c, int x, int y, int d, int color) {
+        int px = Math.max(2, Math.min(512, Math.round(d * density(c))));
+        sprite(c, Tex.circle(px), x, y, d, d, 0, 0, px, px, color);
+    }
+
+    /** Картинка из мода, растянутая в прямоугольник без лесенок */
+    public static void image(DrawContext c, String path, int x, int y, int w, int h) {
+        float k = density(c);
+        Tex.Sprite s = Tex.image(path, Math.max(1, Math.min(2048, Math.round(w * k))),
+                Math.max(1, Math.min(2048, Math.round(h * k))));
+        if (s != null) sprite(c, s, x, y, w, h, 0, 0, s.w(), s.h(), 0xFFFFFFFF);
+    }
+
+    public static void whole(DrawContext c, Tex.Sprite s, int x, int y, int w, int h, int color) {
+        sprite(c, s, x, y, w, h, 0, 0, s.w(), s.h(), color);
+    }
+
+    public static void polygon(DrawContext c, String name, float[][] pts, int x, int y, int w, int h, int color) {
+        float k = density(c);
+        Tex.Sprite s = Tex.polygon(name, pts, Math.max(1, Math.min(512, Math.round(w * k))),
+                Math.max(1, Math.min(512, Math.round(h * k))));
+        whole(c, s, x, y, w, h, color);
     }
 
     public static void logo(DrawContext c, int x, int y, int size) {
-        c.drawTexture(RenderPipelines.GUI_TEXTURED, LOGO, x, y, 0f, 0f, size, size, 128, 128, 128, 128);
+        image(c, "textures/logo.png", x, y, size, size);
+    }
+
+    /** Переключатель-таблетка 23x13 */
+    public static void pill(DrawContext c, int x, int y, boolean on) {
+        round(c, x, y, 23, 13, 6, on ? Config.accent() : 0x90000000);
+        circle(c, on ? x + 12 : x + 2, y + 2, 9, on ? 0xFFFFFFFF : 0xFF8C8F98);
     }
 
     // Мышь читаем напрямую через GLFW: окно игры является текущим в потоке отрисовки

@@ -1,23 +1,33 @@
-FERNO VISUAL 1.2.0 — Fabric, Minecraft Java 1.21.11
-Меню: правый Shift (закрыть: правый Shift или Esc)
+FERNO VISUAL 1.3.0 — Fabric, Minecraft Java 1.21.11
 
-СБОРКА В БРАУЗЕРЕ (GitHub)
-1. Распакуй ZIP. Создай новый репозиторий на github.com.
-2. Add file -> Upload files: перетащи СОДЕРЖИМОЕ папки ferno-visual-mod.
-3. Проверь, что есть файл .github/workflows/build.yml. Если нет (скрытая папка могла не загрузиться):
-   Add file -> Create new file, имя .github/workflows/build.yml, вставь текст из этого файла.
-4. Вкладка Actions -> build -> Run workflow (или дождись автозапуска).
-5. После зелёной галочки открой запуск и скачай Artifacts: ferno-visual-jar. Распакуй.
-   Нужен ferno-visual-1.2.0.jar (без -sources).
+КАК ОБНОВИТЬ НА GITHUB
+1. Распакуй ZIP полностью (ПКМ -> Извлечь всё).
+2. Открой репозиторий ferno-visual -> Add file -> Upload files.
+3. Перетащи СОДЕРЖИМОЕ папки ferno-update-1.3.0: src, gradle.properties, README.txt.
+4. Нажми Commit changes.
+5. Вкладка Actions -> дождись зелёной галочки.
+6. Скачай ferno-visual-jar, распакуй. Нужен ferno-visual-1.3.0.jar.
+7. Старый jar 1.2.0 убери из mods в другую папку (не удаляй, пока 1.3.0 не проверен).
 
-СБОРКА НА КОМПЬЮТЕРЕ
-Нужны JDK 21 и Gradle 9.2.1. В папке проекта: gradle build. Результат в build/libs.
+Красный крестик: открой запуск -> build -> сфоткай строки, где написано error.
+Игра вылетает на запуске: верни 1.2.0 и пришли файл .minecraft/logs/latest.log.
 
-УСТАНОВКА
-1. Установи Fabric Loader (0.18.1 или новее) для 1.21.11 с fabricmc.net.
-2. Скачай Fabric API для 1.21.11 (modrinth.com/mod/fabric-api).
-3. Положи Fabric API и ferno-visual-1.2.0.jar в .minecraft/mods.
+УПРАВЛЕНИЕ
+Правый Shift: меню.
+ЛКМ по функции: включить/выключить. ПКМ: настройки справа.
+Bind: внизу настроек нажми +, потом клавишу или кнопку мыши, потом Enter.
+Auto swap: назначенная кнопка делает один свап тотем <-> сфера (голова игрока).
+Свободный обзор: Camera tweaks, держи левый Alt (клавиша меняется в настройках).
+China Hat и крылья видны от 3-го лица (F5).
+HUD: открой чат (T) и перетаскивай мышкой.
+Свои обои: PNG с именем fernovisual-wallpaper.png в папке .minecraft/config,
+потом в главном меню палитра -> Свои.
 
-Чат: T. Пока чат открыт, HUD можно перетаскивать мышкой.
+FUNTIME
+На серверах с "funtime" в адресе мод сам выключает: Auto swap, Cooldowns HUD,
+Target ESP, отключение тумана и затемнения вардена.
+Остальное администрацией тоже не одобрено. Актуальный список запретов:
+forum.funtime.su/modifications
+
 Шрифт Fira Sans, лицензия OFL: assets/fernovisual/font/OFL.txt
-Версия 1.2.0 ещё не компилировалась и не запускалась в игре.
+Версия 1.3.0 прошла только проверку с заглушками. В настоящей игре не запускалась.

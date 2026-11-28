@@ -7,18 +7,15 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
-import net.minecraft.entity.Entity;
-import net.minecraft.particle.ParticleTypes;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.math.random.Random;
 import org.lwjgl.glfw.GLFW;
 
 public class FernoClient implements ClientModInitializer {
     private static KeyBinding menuKey;
-    private final Random random = Random.create();
 
     @Override
     public void onInitializeClient() {
@@ -30,7 +27,7 @@ public class FernoClient implements ClientModInitializer {
 
         HudElementRegistry.addLast(Identifier.of("fernovisual", "hud"), Hud::render);
         HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, vanilla -> (context, tick) -> {
-            if (Config.Module.CROSSHAIR.enabled && MinecraftClient.getInstance().options.getPerspective().isFirstPerson()) {
+            if (Config.Module.CROSSHAIR.active() && MinecraftClient.getInstance().options.getPerspective().isFirstPerson()) {
                 Hud.crosshair(context);
             } else {
                 vanilla.render(context, tick);
@@ -39,9 +36,8 @@ public class FernoClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 
-        // Только красивые частицы на своём клиенте, на бой они не влияют
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
-            if (world.isClient() && Config.Module.HIT.enabled && !player.isSpectator()) burst(entity);
+            if (world.isClient() && !player.isSpectator()) Features.onAttack(entity);
             return ActionResult.PASS;
         });
     }
@@ -50,38 +46,24 @@ public class FernoClient implements ClientModInitializer {
         while (menuKey.wasPressed()) {
             if (client.currentScreen == null) client.setScreen(new FernoScreen());
         }
+        // Вместо обычного главного меню показываем своё
+        if (Config.customMenu && !FernoMenu.showVanilla && client.currentScreen != null
+                && client.currentScreen.getClass() == TitleScreen.class) {
+            client.setScreen(new FernoMenu());
+        }
         Optimizer.tick(client);
         autoSprint(client);
-        if (Config.Module.PREDICT.enabled && !client.isPaused()) Predictions.tick(client);
-        // Угли вокруг своего персонажа
-        if (Config.Module.FIRE.enabled && client.world != null && client.player != null
-                && !client.isPaused() && random.nextInt(3) == 0) {
-            client.world.addParticleClient(ParticleTypes.SMALL_FLAME,
-                    client.player.getX() + (random.nextDouble() - 0.5) * 5,
-                    client.player.getY() + random.nextDouble() * 0.6,
-                    client.player.getZ() + (random.nextDouble() - 0.5) * 5,
-                    0, 0.02, 0);
-        }
+        Features.tick(client);
     }
 
     /** Включает бег, когда идёшь вперёд. Те же условия, что и у обычного бега */
     private void autoSprint(MinecraftClient client) {
         var player = client.player;
-        if (!Config.Module.AUTOSPRINT.enabled || player == null || client.currentScreen != null) return;
+        if (!Config.Module.AUTOSPRINT.active() || player == null || client.currentScreen != null) return;
         if (client.options.forwardKey.isPressed() && !player.isSneaking() && !player.isUsingItem()
                 && !player.horizontalCollision && player.getHungerManager().getFoodLevel() > 6
                 && !player.isSprinting()) {
             player.setSprinting(true);
-        }
-    }
-
-    private void burst(Entity target) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.world == null) return;
-        for (int i = 0; i < 18; i++) {
-            client.world.addParticleClient(ParticleTypes.FLAME,
-                    target.getX(), target.getY() + target.getHeight() * 0.6, target.getZ(),
-                    (random.nextDouble() - 0.5) * 0.25, random.nextDouble() * 0.15, (random.nextDouble() - 0.5) * 0.25);
         }
     }
 }

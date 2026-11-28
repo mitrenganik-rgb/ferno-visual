@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "package": "dev.ferno.visual.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "BlockStateMixin",
+    "CameraMixin",
+    "EntityMixin",
+    "GameRendererMixin",
+    "HeldItemRendererMixin",
+    "InGameOverlayRendererMixin",
+    "OverlayTextureAccessor",
+    "WeatherRenderingMixin",
+    "WorldRendererMixin"
+  ],
+  "injectors": { "defaultRequire": 0 }
+}
