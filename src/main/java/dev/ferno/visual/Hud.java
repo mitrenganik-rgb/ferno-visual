@@ -1,6 +1,7 @@
 package dev.ferno.visual;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ChatScreen;
 import net.minecraft.client.option.KeyBinding;
@@ -116,6 +117,7 @@ public final class Hud {
         if (Config.Module.COOLDOWNS.active()) cooldowns(c, mc, width, height);
         if (Config.Module.HEALING.active()) healing(c, mc, width, height);
         if (Config.Module.FTHELPER.active()) ftHelper(c, mc, width, height);
+        if (Config.Module.PLAYERNEAR.active()) playerNear(c, mc, width, height);
 
         drag(c, mc, width, height);
     }
@@ -262,6 +264,31 @@ public final class Hud {
             Draw.text(c, Draw.trim(stack.getName().getString(), w - 52), p[0] + 26, y + 3, WHITE);
             Draw.text(c, where, p[0] + w - 7 - Draw.width(where), y + 3, 0xFFAAADB5);
             y += 18;
+        }
+    }
+
+    /** Только те, кого ты правда видишь: без невидимок и без тех, кто за стеной */
+    private static void playerNear(DrawContext c, MinecraftClient mc, int width, int height) {
+        int range = Config.Module.PLAYERNEAR.value("range");
+        List<AbstractClientPlayerEntity> near = new ArrayList<>();
+        for (AbstractClientPlayerEntity other : mc.world.getPlayers()) {
+            if (other != mc.player && other != Features.bot() && !other.isInvisible() && !other.isSpectator()
+                    && mc.player.distanceTo(other) <= range && mc.player.canSee(other)) {
+                near.add(other);
+            }
+        }
+        if (near.isEmpty() && !editing(mc)) return;
+        near.sort(Comparator.comparingDouble(p -> mc.player.distanceTo(p)));
+        int rows = Math.max(1, Math.min(6, near.size()));
+        int w = 130, h = 18 + rows * 12;
+        int[] p = place(c, Config.Element.PLAYERNEAR, w, h, width - w - 4, height / 2 - h - 6);
+        Draw.round(c, p[0], p[1], w, h, 8, BG);
+        Draw.text(c, "Player near", p[0] + 7, p[1] + 4, Config.accent());
+        for (int i = 0; i < Math.min(6, near.size()); i++) {
+            String distance = Math.round(mc.player.distanceTo(near.get(i))) + " м";
+            int y = p[1] + 17 + i * 12;
+            Draw.text(c, Draw.trim(near.get(i).getName().getString(), w - 50), p[0] + 7, y, WHITE);
+            Draw.text(c, distance, p[0] + w - 7 - Draw.width(distance), y, 0xFFAAADB5);
         }
     }
 

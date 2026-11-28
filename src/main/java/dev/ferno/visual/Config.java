@@ -45,14 +45,15 @@ public final class Config {
                 slider("z", "Ближе / дальше", 0, -50, 50, ""),
                 slider("size", "Размер", 100, 40, 160, "%"),
                 action("reset", "Сбросить")),
-        FULLBRIGHT("Full bright", Tab.VISUAL, false, "Светло в темноте (эффект только у тебя)"),
+        FULLBRIGHT("Full bright", Tab.VISUAL, false, "Ровный белый свет в темноте, без синевы"),
         HITCOLOR("Hit color", Tab.VISUAL, false, "Цвет, которым мигают при уроне",
                 choice("color", "Цвет", 0, TINTS),
                 slider("power", "Насыщенность", 30, 10, 90, "%")),
         KILL("Kill effect", Tab.VISUAL, false, "Эффект, когда побеждаешь цель",
                 choice("style", "Эффект", 0, "Огненный столб", "Души", "Тотем", "Сердца"),
                 toggle("sound", "Звук", true)),
-        TARGETESP("Target ESP", Tab.VISUAL, false, "Кольцо на цели, по которой ты бьёшь. Не видно сквозь стены",
+        TARGETESP("Target ESP", Tab.VISUAL, false, "Метка на цели, по которой ты бьёшь. Не видно сквозь стены",
+                choice("style", "Вид", 0, "Кольцо", "Призраки", "Кристаллы", "Прицел", "Спираль", "Корона"),
                 choice("color", "Цвет", 0, TINTS),
                 slider("time", "Держится", 4, 1, 10, " с")),
         CAMERA("Camera tweaks", Tab.VISUAL, false, "Соотношение сторон, свободный обзор, туман",
@@ -65,6 +66,40 @@ public final class Config {
                 toggle("fire", "Огонь на экране", true),
                 toggle("grass", "Верх высокой травы", false),
                 toggle("warden", "Затемнение вардена", false)),
+
+        XRAY("X-Ray", Tab.VISUAL, false, "Скелет поверх тех, кого ты и так видишь. За стенами не показывает",
+                choice("style", "Вид", 0, "Кости", "Неон", "Голограмма"),
+                choice("color", "Цвет", 0, TINTS),
+                toggle("self", "На себе (F5)", true),
+                toggle("mobs", "На зомби и скелетах", true),
+                slider("range", "Дальность", 32, 8, 48, " бл.")),
+        GLASS("Glass", Tab.VISUAL, false, "Стеклянная оболочка на тебе (вид от 3-го лица: F5)",
+                choice("color", "Цвет", 2, TINTS),
+                slider("alpha", "Плотность", 25, 10, 70, "%")),
+        CYBER("Cyberspace", Tab.VISUAL, false, "Купол из сетки, кометы и линии на земле",
+                choice("color", "Цвет", 0, TINTS),
+                toggle("dome", "Купол", true),
+                toggle("comets", "Кометы", true),
+                toggle("ground", "Сетка на земле", true)),
+        SHOCKWAVE("Shockwave", Tab.VISUAL, false, "Волна по земле, когда приземляешься",
+                choice("color", "Цвет", 0, TINTS),
+                slider("radius", "Радиус", 6, 3, 10, " бл.")),
+        SPLASH("Hit Splash", Tab.VISUAL, false, "Светящаяся клякса под тем, кого бьёшь",
+                choice("color", "Цвет", 0, TINTS),
+                slider("size", "Размер", 100, 50, 180, "%")),
+        AFTERGLOW("Afterglow", Tab.VISUAL, false, "Побеждённая цель растворяется в свете",
+                choice("color", "Цвет", 0, TINTS)),
+        TOTEMFX("Totem effect", Tab.VISUAL, false, "Эффект, когда у игрока срабатывает тотем",
+                choice("style", "Эффект", 0, "Крылья феникса", "Ангел", "Призраки", "Молния"),
+                toggle("self", "И на тебе", true),
+                action("test", "Проверить на себе")),
+        KNIVES("Knives", Tab.VISUAL, false, "Ножи вместо мечей в руке. Видишь только ты",
+                choice("knife", "Нож", 0, "Керамбит", "Бабочка", "Штык-нож", "Кукри", "Танто"),
+                key("inspect", "Трюк с ножом", 86),
+                toggle("equip", "Трюк, когда достаёшь", true)),
+        ENCHANT("Enchant glint", Tab.VISUAL, false, "Цвет блеска зачарованных вещей",
+                choice("color", "Цвет", 0, "Клиента", "Красный", "Белый", "Голубой", "Зелёный", "Розовый",
+                        "Жёлтый", "Радуга")),
 
         // HUD
         WATERMARK("Watermark", Tab.HUD, true, "Плашка с логотипом",
@@ -80,6 +115,8 @@ public final class Config {
         TOTEMS("Totem bar", Tab.HUD, false, "Сколько тотемов в инвентаре",
                 toggle("zero", "Показывать, когда 0", true)),
         COOLDOWNS("Cooldowns HUD", Tab.HUD, false, "Перезарядка предметов из твоего инвентаря"),
+        PLAYERNEAR("Player near", Tab.HUD, false, "Список игроков рядом, которых ты видишь",
+                slider("range", "Дальность", 40, 10, 64, " бл.")),
 
         // Movement
         AUTOSPRINT("AutoSprint", Tab.MOVEMENT, false, "Сам включает бег вперёд"),
@@ -89,6 +126,7 @@ public final class Config {
         FAKEPLAYER("Fake Player", Tab.UTILITIES, false, "Тренировочный бот. Только в одиночной игре",
                 toggle("armor", "Копировать твою броню", true),
                 action("move", "Переставить ко мне")),
+        SHULKER("Shulker preview", Tab.UTILITIES, false, "Наведи мышку на шалкер и увидишь, что внутри"),
         FTHELPER("FT Helper", Tab.UTILITIES, false, "Подсказки по предметам FunTime. Сам ничего не нажимает",
                 toggle("ring", "Круг радиуса", true),
                 slider("radius", "Радиус круга", 10, 3, 20, " бл.")),
@@ -140,7 +178,8 @@ public final class Config {
 
         /** Эти функции есть в списке запретов FunTime, поэтому там они не работают */
         public boolean blockedOnFuntime() {
-            return this == AUTOSWAP || this == COOLDOWNS || this == TARGETESP;
+            return this == AUTOSWAP || this == COOLDOWNS || this == TARGETESP || this == XRAY
+                    || this == PLAYERNEAR || this == SHULKER;
         }
 
         /** Включена и разрешена там, где ты сейчас играешь */
@@ -162,7 +201,7 @@ public final class Config {
 
     /** Перетаскиваемые части HUD. Позиция хранится долей экрана; -1 значит место по умолчанию */
     public enum Element {
-        WATERMARK, INFO, LIST, KEYS, CLOCK, ARMOR, TOTEMS, COOLDOWNS, HEALING, FTHELPER;
+        WATERMARK, INFO, LIST, KEYS, CLOCK, ARMOR, TOTEMS, COOLDOWNS, HEALING, FTHELPER, PLAYERNEAR;
 
         public float x = -1;
         public float y = -1;

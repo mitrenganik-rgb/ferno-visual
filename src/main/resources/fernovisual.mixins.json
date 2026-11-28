@@ -7,9 +7,12 @@
     "CameraMixin",
     "EntityMixin",
     "GameRendererMixin",
+    "HandledScreenAccessor",
     "HeldItemRendererMixin",
     "InGameOverlayRendererMixin",
+    "LightmapMixin",
     "OverlayTextureAccessor",
+    "TotemMixin",
     "WeatherRenderingMixin",
     "WorldRendererMixin"
   ],

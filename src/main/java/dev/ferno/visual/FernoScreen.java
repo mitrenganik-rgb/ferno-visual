@@ -377,6 +377,11 @@ public class FernoScreen extends Screen {
             client.setScreen(new CrosshairScreen());
         } else if (opened == Config.Module.HAND) {
             for (Setting other : opened.settings) other.value = other.def;
+        } else if (opened == Config.Module.TOTEMFX) {
+            if (client.player != null) {
+                Effects.totem(client.player);
+                close(); // чтобы было видно; в 3-м лице (F5) виднее
+            }
         } else if (opened == Config.Module.FAKEPLAYER) {
             Features.moveBot();
         }
