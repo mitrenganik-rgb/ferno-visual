@@ -1,0 +1,305 @@
+package dev.ferno.visual;
+
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.MinecraftClient;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+import java.util.Properties;
+
+import static dev.ferno.visual.Setting.*;
+
+/** Функции мода и сохранение настроек в config/fernovisual.properties */
+public final class Config {
+    private static final String[] TINTS = {"Клиента", "Красный", "Белый", "Чёрный", "Голубой", "Зелёный", "Розовый", "Жёлтый"};
+
+    public enum Module {
+        // Visual
+        HIT("Attack effect", Tab.VISUAL, true, "Частицы при твоём ударе",
+                choice("style", "Эффект", 0, "Огонь", "Синий огонь", "Криты", "Сердца", "Звёзды"),
+                slider("amount", "Количество", 18, 5, 40, "")),
+        FIRE("Огненные частицы", Tab.VISUAL, true, "Угли вокруг тебя",
+                slider("density", "Густота", 3, 1, 10, "")),
+        CROSSHAIR("Crosshair", Tab.VISUAL, true, "Твой собственный прицел",
+                action("draw", "Нарисовать прицел"),
+                choice("color", "Цвет", 0, TINTS),
+                slider("size", "Размер точки", 1, 1, 3, "")),
+        LOWHP("Low HP", Tab.VISUAL, true, "Свечение по краям, когда мало здоровья",
+                slider("bright", "Яркость", 55, 10, 100, "%"),
+                slider("hearts", "При сердцах", 4, 1, 10, ""),
+                toggle("pulse", "Пульсация", true),
+                choice("color", "Цвет", 1, TINTS)),
+        PITBIKE("Pit bike", Tab.VISUAL, false, "Питбайк под тобой. Виден только тебе, скорость не меняет",
+                choice("color", "Цвет", 0, TINTS)),
+        CHINAHAT("China Hat", Tab.VISUAL, false, "Шляпа над головой (вид от 3-го лица: F5)",
+                choice("color", "Цвет", 0, TINTS),
+                slider("size", "Размер", 100, 60, 160, "%"),
+                slider("alpha", "Плотность", 45, 10, 90, "%")),
+        HAND("Custom hand", Tab.VISUAL, false, "Положение и размер рук от 1-го лица",
+                slider("x", "Влево / вправо", 0, -50, 50, ""),
+                slider("y", "Вниз / вверх", 0, -50, 50, ""),
+                slider("z", "Ближе / дальше", 0, -50, 50, ""),
+                slider("size", "Размер", 100, 40, 160, "%"),
+                action("reset", "Сбросить")),
+        FULLBRIGHT("Full bright", Tab.VISUAL, false, "Светло в темноте (эффект только у тебя)"),
+        HITCOLOR("Hit color", Tab.VISUAL, false, "Цвет, которым мигают при уроне",
+                choice("color", "Цвет", 0, TINTS),
+                slider("power", "Насыщенность", 30, 10, 90, "%")),
+        KILL("Kill effect", Tab.VISUAL, false, "Эффект, когда побеждаешь цель",
+                choice("style", "Эффект", 0, "Огненный столб", "Души", "Тотем", "Сердца"),
+                toggle("sound", "Звук", true)),
+        TARGETESP("Target ESP", Tab.VISUAL, false, "Кольцо на цели, по которой ты бьёшь. Не видно сквозь стены",
+                choice("color", "Цвет", 0, TINTS),
+                slider("time", "Держится", 4, 1, 10, " с")),
+        CAMERA("Camera tweaks", Tab.VISUAL, false, "Соотношение сторон, свободный обзор, туман",
+                choice("aspect", "Соотношение", 0, "Обычное", "4:3", "5:4", "16:10", "1:1", "21:9"),
+                key("freelook", "Свободный обзор (держать)", 342),
+                toggle("nofog", "Убрать туман", false)),
+        NORENDER("NoRender", Tab.VISUAL, false, "Убирает то, что мешает смотреть",
+                toggle("weather", "Дождь и снег", true),
+                toggle("wall", "Темнота внутри блоков", true),
+                toggle("fire", "Огонь на экране", true),
+                toggle("grass", "Верх высокой травы", false),
+                toggle("warden", "Затемнение вардена", false)),
+
+        // HUD
+        WATERMARK("Watermark", Tab.HUD, true, "Плашка с логотипом",
+                toggle("nick", "Показывать ник", true),
+                toggle("fps", "Показывать FPS", false)),
+        INFO("FPS и CPS", Tab.HUD, true, "Счётчики кадров и кликов"),
+        KEYS("Клавиши", Tab.HUD, true, "WASD и кнопки мыши"),
+        LIST("Список функций", Tab.HUD, true, "Что сейчас включено"),
+        CLOCK("Часы", Tab.HUD, true, "Время на компьютере"),
+        ARMOR("Armor HUD", Tab.HUD, false, "Броня и её прочность",
+                toggle("percent", "Прочность в процентах", true),
+                toggle("vertical", "Столбиком", false)),
+        TOTEMS("Totem bar", Tab.HUD, false, "Сколько тотемов в инвентаре",
+                toggle("zero", "Показывать, когда 0", true)),
+        COOLDOWNS("Cooldowns HUD", Tab.HUD, false, "Перезарядка предметов из твоего инвентаря"),
+
+        // Movement
+        AUTOSPRINT("AutoSprint", Tab.MOVEMENT, false, "Сам включает бег вперёд"),
+
+        // Utilities
+        AUTOSWAP("Auto swap", Tab.UTILITIES, false, "Кнопка из bind меняет тотем и сферу в левой руке"),
+        FAKEPLAYER("Fake Player", Tab.UTILITIES, false, "Тренировочный бот. Только в одиночной игре",
+                toggle("armor", "Копировать твою броню", true),
+                action("move", "Переставить ко мне")),
+        FTHELPER("FT Helper", Tab.UTILITIES, false, "Подсказки по предметам FunTime. Сам ничего не нажимает",
+                toggle("ring", "Круг радиуса", true),
+                slider("radius", "Радиус круга", 10, 3, 20, " бл.")),
+        HEALING("Healing Helper", Tab.UTILITIES, false, "Подсказывает, где лечилка. Сам не ест",
+                slider("hearts", "При сердцах", 6, 1, 10, "")),
+        PREDICT("Predictions", Tab.UTILITIES, false, "Линия полёта и круг в точке падения",
+                choice("color", "Цвет", 0, TINTS),
+                slider("width", "Толщина линии", 3, 1, 6, "")),
+        OPTIMIZE("Оптимизация", Tab.UTILITIES, false, "Лёгкие настройки графики"),
+
+        // Cosmetic
+        WINGS("Крылья", Tab.COSMETIC, false, "Видны только тебе (F5)",
+                choice("style", "Вид", 0, "Огненные", "Ангел", "Дракон"),
+                choice("color", "Цвет", 0, TINTS),
+                slider("size", "Размер", 100, 60, 160, "%")),
+        PATRIK("Patrik", Tab.COSMETIC, false, "Заяц-питомец. Виден только тебе",
+                toggle("name", "Имя над головой", true));
+
+        public final String title;
+        public final Tab tab;
+        public final boolean byDefault;
+        public final String note;
+        public final List<Setting> settings;
+        public boolean enabled;
+        /** Клавиша: 0 нет, больше 0 клавиатура, меньше 0 кнопка мыши */
+        public int bind;
+
+        Module(String title, Tab tab, boolean byDefault, String note, Setting... settings) {
+            this.title = title;
+            this.tab = tab;
+            this.byDefault = byDefault;
+            this.note = note;
+            this.settings = List.of(settings);
+            this.enabled = byDefault;
+        }
+
+        public Setting get(String id) {
+            for (Setting s : settings) if (s.id.equals(id)) return s;
+            throw new IllegalArgumentException(name() + "." + id);
+        }
+
+        public int value(String id) {
+            return get(id).value;
+        }
+
+        public boolean flag(String id) {
+            return get(id).value != 0;
+        }
+
+        /** Эти функции есть в списке запретов FunTime, поэтому там они не работают */
+        public boolean blockedOnFuntime() {
+            return this == AUTOSWAP || this == COOLDOWNS || this == TARGETESP;
+        }
+
+        /** Включена и разрешена там, где ты сейчас играешь */
+        public boolean active() {
+            return enabled && !(blockedOnFuntime() && onFuntime());
+        }
+    }
+
+    public enum Tab {
+        VISUAL("Visual"), HUD("HUD"), MOVEMENT("Movement"), UTILITIES("Utilities"),
+        COSMETIC("Cosmetic"), SETTINGS("Настройки");
+
+        public final String title;
+
+        Tab(String title) {
+            this.title = title;
+        }
+    }
+
+    /** Перетаскиваемые части HUD. Позиция хранится долей экрана; -1 значит место по умолчанию */
+    public enum Element {
+        WATERMARK, INFO, LIST, KEYS, CLOCK, ARMOR, TOTEMS, COOLDOWNS, HEALING, FTHELPER;
+
+        public float x = -1;
+        public float y = -1;
+    }
+
+    public static final int[] COLORS = {
+            0xFFFF5A1F, 0xFFFF3B3B, 0xFFFF2D75, 0xFFF48FB1, 0xFFD946EF, 0xFFA66BFF,
+            0xFF6366F1, 0xFF3B82F6, 0xFF38D5FF, 0xFF2DD4BF, 0xFF4ADE80, 0xFFFFC23D};
+
+    public static int color = 0;
+    public static int menuScale = 100;     // 70..130 %
+    public static int menuOpacity = 82;    // 30..100 %
+    public static int wallpaper = 0;
+    public static boolean customMenu = true;
+    /** Нарисованный прицел: 15x15 клеток, 1 значит закрашено */
+    public static final boolean[] crosshair = new boolean[15 * 15];
+
+    /** Настройки графики до включения оптимизации, чтобы вернуть их обратно */
+    public static String savedVideo = "";
+
+    static {
+        defaultCrosshair();
+    }
+
+    public static void defaultCrosshair() {
+        java.util.Arrays.fill(crosshair, false);
+        for (int i = 2; i <= 5; i++) {
+            crosshair[7 * 15 + i] = crosshair[7 * 15 + 14 - i] = true;
+            crosshair[i * 15 + 7] = crosshair[(14 - i) * 15 + 7] = true;
+        }
+    }
+
+    public static int accent() {
+        return COLORS[color];
+    }
+
+    /** Цвет из списка TINTS */
+    public static int tint(int index) {
+        int[] fixed = {0, 0xFFFF1A1A, 0xFFFFFFFF, 0xFF101014, 0xFF38D5FF, 0xFF4ADE80, 0xFFFF5FB0, 0xFFFFD23D};
+        return index <= 0 || index >= fixed.length ? accent() : fixed[index];
+    }
+
+    public static boolean onFuntime() {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc == null || mc.isInSingleplayer()) return false;
+        var server = mc.getCurrentServerEntry();
+        return server != null && server.address.toLowerCase(Locale.ROOT).contains("funtime");
+    }
+
+    private static Path file() {
+        return FabricLoader.getInstance().getConfigDir().resolve("fernovisual.properties");
+    }
+
+    private static int number(Properties p, String key, int def, int min, int max) {
+        try {
+            return Math.max(min, Math.min(max, Integer.parseInt(p.getProperty(key, String.valueOf(def)))));
+        } catch (NumberFormatException e) {
+            return def;
+        }
+    }
+
+    private static float fraction(Properties p, String key) {
+        try {
+            float v = Float.parseFloat(p.getProperty(key, "-1"));
+            return v >= 0 && v <= 1 ? v : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    public static void load() {
+        if (!Files.exists(file())) return;
+        Properties p = new Properties();
+        try (InputStream in = Files.newInputStream(file())) {
+            p.load(in);
+        } catch (IOException | IllegalArgumentException e) {
+            return;
+        }
+        for (Module m : Module.values()) {
+            m.enabled = Boolean.parseBoolean(p.getProperty(m.name(), String.valueOf(m.byDefault)));
+            m.bind = number(p, m.name() + ".bind", 0, -16, 400);
+            for (Setting s : m.settings) {
+                s.value = number(p, m.name() + "." + s.id, s.def, s.min, s.max);
+            }
+        }
+        // Настройки Low HP из версии 1.2.0
+        if (!p.containsKey("LOWHP.bright") && p.containsKey("lowHpOpacity")) {
+            Module.LOWHP.get("bright").value = number(p, "lowHpOpacity", 55, 10, 100);
+            Module.LOWHP.get("hearts").value = number(p, "lowHpHearts", 4, 1, 10);
+            Module.LOWHP.get("pulse").value = Boolean.parseBoolean(p.getProperty("lowHpPulse", "true")) ? 1 : 0;
+            Module.LOWHP.get("color").value = Boolean.parseBoolean(p.getProperty("lowHpAccent", "false")) ? 0 : 1;
+        }
+        for (Element e : Element.values()) {
+            e.x = fraction(p, "hud." + e.name() + ".x");
+            e.y = fraction(p, "hud." + e.name() + ".y");
+        }
+        color = number(p, "color", 0, 0, COLORS.length - 1);
+        // В версии 1.0.0 было 5 цветов в другом порядке
+        if (!p.containsKey("menuScale")) {
+            int[] old = {0, 3, 8, 5, 11};
+            color = old[Math.min(color, 4)];
+        }
+        menuScale = number(p, "menuScale", 100, 70, 130);
+        menuOpacity = number(p, "menuOpacity", 82, 30, 100);
+        wallpaper = number(p, "wallpaper", 0, 0, 4);
+        customMenu = Boolean.parseBoolean(p.getProperty("customMenu", "true"));
+        String cells = p.getProperty("crosshair", "");
+        if (cells.length() == crosshair.length) {
+            for (int i = 0; i < crosshair.length; i++) crosshair[i] = cells.charAt(i) == '1';
+        }
+        savedVideo = p.getProperty("savedVideo", "");
+    }
+
+    public static void save() {
+        Properties p = new Properties();
+        for (Module m : Module.values()) {
+            p.setProperty(m.name(), String.valueOf(m.enabled));
+            p.setProperty(m.name() + ".bind", String.valueOf(m.bind));
+            for (Setting s : m.settings) p.setProperty(m.name() + "." + s.id, String.valueOf(s.value));
+        }
+        for (Element e : Element.values()) {
+            p.setProperty("hud." + e.name() + ".x", String.valueOf(e.x));
+            p.setProperty("hud." + e.name() + ".y", String.valueOf(e.y));
+        }
+        p.setProperty("color", String.valueOf(color));
+        p.setProperty("menuScale", String.valueOf(menuScale));
+        p.setProperty("menuOpacity", String.valueOf(menuOpacity));
+        p.setProperty("wallpaper", String.valueOf(wallpaper));
+        p.setProperty("customMenu", String.valueOf(customMenu));
+        StringBuilder cells = new StringBuilder();
+        for (boolean b : crosshair) cells.append(b ? '1' : '0');
+        p.setProperty("crosshair", cells.toString());
+        p.setProperty("savedVideo", savedVideo);
+        try (OutputStream out = Files.newOutputStream(file())) {
+            p.store(out, "FERNO VISUAL");
+        } catch (IOException e) {
+            System.err.println("[FERNO] Не удалось сохранить настройки: " + e.getMessage());
+        }
+    }
+}
