@@ -4,13 +4,12 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.screen.slot.SlotActionType;
 
 /**
- * Замки на слотах: предмет из такого слота нельзя выкинуть или случайно переложить.
+ * Замки на слотах: предмет из такого слота нельзя выкинуть кнопкой Q.
  * Номера слотов: 0..8 панель, 9..35 инвентарь, 36..39 броня (ботинки..шлем), 40 левая рука
  */
 public final class SlotLock {
@@ -39,28 +38,15 @@ public final class SlotLock {
         return true;
     }
 
-    /** Любой щелчок в окне с предметами */
-    public static boolean blocksClick(int slotId, int button, SlotActionType action, PlayerEntity player) {
-        if (!working() || Config.lockedSlots == 0) return false;
+    /** Q над слотом в инвентаре. Переносить мышкой и выкидывать мышкой за окно можно */
+    public static boolean blocksClick(int slotId, SlotActionType action, PlayerEntity player) {
+        if (action != SlotActionType.THROW || !working() || Config.lockedSlots == 0) return false;
         ScreenHandler handler = player.currentScreenHandler;
-        boolean blocked = false;
-        if (slotId >= 0 && slotId < handler.slots.size()) {
-            Slot slot = handler.slots.get(slotId);
-            if (slot.inventory instanceof PlayerInventory && locked(slot.getIndex())) blocked = true;
-        }
-        // цифра или F меняют предмет под мышкой со слотом панели или левой руки
-        if (action == SlotActionType.SWAP && locked(button)) blocked = true;
-        // двойной щелчок собирает одинаковые предметы со всех слотов, в том числе с закрытых
-        if (action == SlotActionType.PICKUP_ALL && !handler.getCursorStack().isEmpty()) {
-            for (Slot slot : handler.slots) {
-                if (slot.inventory instanceof PlayerInventory && locked(slot.getIndex()) && slot.hasStack()
-                        && ItemStack.areItemsAndComponentsEqual(slot.getStack(), handler.getCursorStack())) {
-                    blocked = true;
-                }
-            }
-        }
-        if (blocked) warn();
-        return blocked;
+        if (slotId < 0 || slotId >= handler.slots.size()) return false;
+        Slot slot = handler.slots.get(slotId);
+        if (!(slot.inventory instanceof PlayerInventory) || !locked(slot.getIndex())) return false;
+        warn();
+        return true;
     }
 
     private static void warn() {
@@ -68,7 +54,7 @@ public final class SlotLock {
         if (now - lastWarning < 700) return;
         lastWarning = now;
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.player != null) mc.player.sendMessage(Draw.styled("FERNO • Слот закрыт на замок"), true);
+        if (mc.player != null) mc.player.sendMessage(Draw.styled("FERNO • Слот на замке: Q не выкидывает"), true);
     }
 
     /** Маленький замочек в углу слота 16x16 */

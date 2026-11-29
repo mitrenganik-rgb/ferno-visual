@@ -79,6 +79,7 @@ public final class Features {
         Glint.tick(mc);
         Extras.tick(mc);
         JumpCircles.tick(mc);
+        Weather.tick(mc);
         if (mc.player == null || mc.world == null) {
             bot = null;
             pet = null;
@@ -117,7 +118,10 @@ public final class Features {
             } else {
                 m.enabled = !m.enabled;
                 Config.save();
-                message(mc, m.title + (m.enabled ? ": включено" : ": выключено"));
+                // если watermark включён, уведомление покажет он
+                if (!Config.Module.WATERMARK.active()) {
+                    message(mc, m.title + (m.enabled ? ": включено" : ": выключено"));
+                }
             }
         }
     }

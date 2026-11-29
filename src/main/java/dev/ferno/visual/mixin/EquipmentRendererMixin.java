@@ -12,6 +12,7 @@ import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -22,6 +23,17 @@ public class EquipmentRendererMixin {
             + "Lnet/minecraft/registry/RegistryKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;"
             + "Lnet/minecraft/item/ItemStack;Lnet/minecraft/client/util/math/MatrixStack;"
             + "Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;ILnet/minecraft/util/Identifier;II)V";
+
+    /** Подменяем материал на белую заготовку. Цвет берём здесь же: порядок вставок в начале метода не важен */
+    @ModifyVariable(method = RENDER, at = @At("HEAD"), argsOnly = true)
+    private RegistryKey<?> ferno$asset(RegistryKey<?> asset, EquipmentModel.LayerType type, RegistryKey<?> same,
+                                       Model<?> model, Object state, ItemStack stack, MatrixStack matrices,
+                                       OrderedRenderCommandQueue queue, int light, Identifier texture, int outline,
+                                       int order) {
+        if (type == EquipmentModel.LayerType.WINGS) return asset;
+        Tints.begin(state);
+        return Tints.asset(asset);
+    }
 
     @Inject(method = RENDER, at = @At("HEAD"))
     private void ferno$begin(EquipmentModel.LayerType type, RegistryKey<?> asset, Model<?> model, Object state,

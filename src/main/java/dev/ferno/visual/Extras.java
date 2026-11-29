@@ -1,6 +1,8 @@
 package dev.ferno.visual;
 
+import dev.ferno.visual.mixin.BossBarAccessor;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.hud.ClientBossBar;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
@@ -10,12 +12,11 @@ import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
 import net.minecraft.text.Text;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Бой, подбор предметов, авто-выход, shift tap и булава */
+/** Бой, подбор предметов, авто-выход, shift tap */
 public final class Extras {
     private static final int SLOTS = 41;
     private static final long GLOW = 5000;
@@ -35,8 +36,24 @@ public final class Extras {
     private static int sneakTicks;
     private static long lastNotice;
 
+    // режим боя на серверах обычно длится до 30 секунд, берём с запасом
+    private static final long COMBAT = 40_000;
+    private static float lastHealth;
+
     public static boolean inCombat() {
-        return System.currentTimeMillis() - lastCombat < 20_000;
+        return System.currentTimeMillis() - lastCombat < COMBAT;
+    }
+
+    /** Сообщения сервера в чате и над панелью: так узнаём про режим PvP */
+    public static void message(String text) {
+        if (CombatText.starts(text)) lastCombat = System.currentTimeMillis();
+    }
+
+    private static boolean serverSaysCombat(MinecraftClient mc) {
+        for (ClientBossBar bar : ((BossBarAccessor) mc.inGameHud.getBossBarHud()).ferno$bars().values()) {
+            if (CombatText.bar(bar.getName().getString())) return true;
+        }
+        return false;
     }
 
     /** Тот, кого ты недавно бил: для Target HUD */
@@ -81,11 +98,18 @@ public final class Extras {
             ticksInWorld = 0;
             totals = null;
             lastCombat = 0;
+            lastHealth = 0;
         }
         ticksInWorld++;
         ClientPlayerEntity p = mc.player;
-        // получил урон, а рядом чужой игрок: считаем это боем
-        if (p.hurtTime > 0 && stranger(mc, 8) != null) lastCombat = System.currentTimeMillis();
+        // получил урон, а где-то недалеко игрок (стрелять могут издалека): считаем это боем
+        float health = p.getHealth() + p.getAbsorptionAmount();
+        if ((p.hurtTime > 0 || health < lastHealth - 0.01f) && anyoneNear(mc, 48)) {
+            lastCombat = System.currentTimeMillis();
+        }
+        lastHealth = health;
+        // сервер сам пишет в полоске сверху, что идёт бой
+        if (serverSaysCombat(mc)) lastCombat = System.currentTimeMillis();
         pickups(mc);
         autoLeave(mc);
     }
@@ -98,6 +122,16 @@ public final class Extras {
             }
         }
         return null;
+    }
+
+    private static boolean anyoneNear(MinecraftClient mc, double range) {
+        for (AbstractClientPlayerEntity other : mc.world.getPlayers()) {
+            if (other != mc.player && other != Features.bot() && !other.isSpectator()
+                    && mc.player.distanceTo(other) <= range) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ───── Auto leave ─────
@@ -211,17 +245,5 @@ public final class Extras {
         }
         if (highlight(40) > 0) glow(c, width / 2 - 117, y, 0x3DFF72, highlight(40));
 
-        if (Config.Module.MACE.active() && mc.player.getMainHandStack().isOf(Items.MACE)
-                && mc.player.getAttackCooldownProgress(0f) >= 1f) {
-            int x = width / 2 - 88 + mc.player.getInventory().getSelectedSlot() * 20;
-            glow(c, x, y, 0x3DFF72, 1f);
-            if (Config.Module.MACE.flag("text")) {
-                boolean smash = !mc.player.isOnGround() && mc.player.fallDistance > 1.5;
-                String text = smash ? "СОКРУШАЮЩИЙ УДАР!" : "Булава готова";
-                int w = Draw.width(text) + 14;
-                Draw.round(c, (width - w) / 2, height / 2 + 12, w, 15, 7, smash ? 0xE0108A38 : 0xA0106028);
-                Draw.center(c, text, width / 2, height / 2 + 14, smash ? 0xFFFFFFFF : 0xFF8CFFAE);
-            }
-        }
     }
 }

@@ -24,12 +24,9 @@ public class WeatherRenderingMixin {
         if (Features.noRender("weather")) ci.cancel();
     }
 
-    /** Weather: дождь или снег везде, даже там, где их в игре не бывает */
+    /** Weather: осадки рисуем сами, поэтому обычные выключаем */
     @Inject(method = "getPrecipitationAt", at = @At("HEAD"), cancellable = true)
     private void ferno$kind(World world, BlockPos pos, CallbackInfoReturnable<Biome.Precipitation> info) {
-        if (!Config.Module.WEATHER.active()) return;
-        int type = Config.Module.WEATHER.value("type");
-        info.setReturnValue(type == 0 ? Biome.Precipitation.NONE
-                : type == 3 ? Biome.Precipitation.SNOW : Biome.Precipitation.RAIN);
+        if (Config.Module.WEATHER.active()) info.setReturnValue(Biome.Precipitation.NONE);
     }
 }

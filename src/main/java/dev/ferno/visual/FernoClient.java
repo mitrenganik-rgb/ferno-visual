@@ -3,6 +3,7 @@ package dev.ferno.visual;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
@@ -28,6 +29,8 @@ public class FernoClient implements ClientModInitializer {
         Friends.load();
         // .friend в чате обрабатывает мод, на сервер такое сообщение не уходит
         ClientSendMessageEvents.ALLOW_CHAT.register(message -> !Friends.command(message));
+
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> Extras.message(message.getString()));
 
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of("fernovisual", "main"));
         menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(

@@ -22,7 +22,11 @@
     "OverlayTextureAccessor",
     "TotemMixin",
     "WeatherRenderingMixin",
-    "WorldRendererMixin"
+    "WorldRendererMixin",
+    "BossBarAccessor",
+    "EntityCullMixin"
   ],
-  "injectors": { "defaultRequire": 0 }
+  "injectors": {
+    "defaultRequire": 0
+  }
 }

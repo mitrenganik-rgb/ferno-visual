@@ -2,6 +2,7 @@ package dev.ferno.visual.mixin;
 
 import dev.ferno.visual.Config;
 import dev.ferno.visual.Knives;
+import dev.ferno.visual.Mace;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
 import net.minecraft.client.render.item.HeldItemRenderer;
@@ -21,7 +22,7 @@ public class HeldItemRendererMixin {
     /** Knives: для отрисовки подменяем меч копией с моделью ножа */
     @ModifyVariable(method = "renderFirstPersonItem", at = @At("HEAD"), argsOnly = true)
     private ItemStack ferno$knife(ItemStack stack) {
-        return Knives.swap(stack);
+        return Mace.swap(Knives.swap(stack));
     }
 
     @Inject(method = "renderFirstPersonItem", at = @At("HEAD"))

@@ -67,7 +67,11 @@ public final class Hud {
 
         lowHp(c, mc, width, height);
 
-        if (Config.Module.WATERMARK.active()) HudPanels.watermark(c, mc);
+        Toasts.update();
+        // если выключили сам watermark, даём ему показать это и пропасть
+        if (Config.Module.WATERMARK.active() || Toasts.showing() && Toasts.current() == Config.Module.WATERMARK) {
+            HudPanels.watermark(c, mc);
+        }
 
         // CPS: считаем нажатия кнопки атаки
         long now = System.currentTimeMillis();

@@ -435,6 +435,9 @@ public class FernoScreen extends Screen {
     private void action(Setting s) {
         if (opened == Config.Module.CROSSHAIR && s.id.equals("draw")) {
             client.setScreen(new CrosshairScreen());
+        } else if (opened == Config.Module.ARMORCOLOR) {
+            opened.enabled = true;
+            client.setScreen(new PaletteScreen());
         } else if (opened == Config.Module.SLOTLOCK) {
             // выбирают слоты, значит замки нужны
             opened.enabled = true;

@@ -51,7 +51,21 @@ public final class HudPanels {
         if (m.flag("showfps")) w += 13 + Draw.width(fps) + 2 + Draw.width("FPS");
         w += 12;
         int[] p = Hud.place(c, Config.Element.WATERMARK, w, 24, 6, 6);
-        Draw.round(c, p[0], p[1], w, 24, 12, 0xEA23252F);
+        float open = Toasts.showing() ? Toasts.open() : 0;
+        if (open > 0) {
+            // плашка плавно меняет ширину, середина остаётся на месте
+            int current = Math.round(w + (Toasts.width() - w) * open);
+            float scale = Config.Element.WATERMARK.scale;
+            int x = p[0] + (w - current) / 2;
+            int min = p[0] - (int) (p[0] / scale);
+            int max = p[0] + (int) ((c.getScaledWindowWidth() - current * scale - p[0]) / scale);
+            x = Math.max(min, Math.min(max, x));
+            Draw.round(c, x, p[1], current, 24, 12, 0xEA23252F);
+            if (open > 0.55f) Toasts.content(c, x + (current - Toasts.width()) / 2, p[1], (open - 0.55f) / 0.45f);
+            if (open >= 0.45f) return;
+        } else {
+            Draw.round(c, p[0], p[1], w, 24, 12, 0xEA23252F);
+        }
         Draw.logo(c, p[0] + 8, p[1] + 3, 18);
         int x = p[0] + 26, y = p[1] + 7;
         if (m.flag("nick")) {

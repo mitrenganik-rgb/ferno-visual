@@ -65,6 +65,7 @@ public final class WorldFx {
                 && !player.isSpectator() && !player.isInvisible();
 
         if (thirdPerson && upright) {
+            Cosmetics.render(player, tickDelta, feet, forward, right);
             if (Config.Module.CHINAHAT.active()) hat(feet.add(0, player.getHeight() - 0.04, 0));
             if (Config.Module.WINGS.active()) {
                 wings(feet.add(0, player.getHeight() * 0.72, 0), forward, right);
@@ -72,13 +73,10 @@ public final class WorldFx {
         }
         if (Config.Module.PITBIKE.active() && upright) bike(feet, forward, right, thirdPerson);
         if (Config.Module.TARGETESP.active()) target(player, tickDelta);
-        if (Config.Module.FTHELPER.active() && Config.Module.FTHELPER.flag("ring")
-                && Hud.isFtItem(player.getMainHandStack())) {
-            flatRing(feet.add(0, 0.08, 0), Config.Module.FTHELPER.value("radius"),
-                    Draw.alpha(Config.accent(), 220), 3f);
-        }
+        FtZones.render(player.getMainHandStack(), feet);
         if (Config.Module.PREDICT.active()) Predictions.render(mc, tickDelta);
         Effects.render(mc, tickDelta);
+        Weather.render(mc, tickDelta);
         JumpCircles.render();
         Falls.render();
         renderWaves();

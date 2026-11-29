@@ -101,15 +101,19 @@ public final class Config {
                 choice("color", "Цвет", 0, "Клиента", "Красный", "Белый", "Голубой", "Зелёный", "Розовый",
                         "Жёлтый", "Радуга")),
 
-        ARMORCOLOR("Armor color", Tab.VISUAL, false, "Цвет брони на тебе. Видишь только ты",
+        ARMORCOLOR("Armor color", Tab.VISUAL, false, "Цвет брони на тебе и других игроках. Видишь только ты",
                 choice("color", "Цвет", 0, "Клиента", "Красный", "Белый", "Чёрный", "Голубой", "Зелёный", "Розовый",
-                        "Жёлтый", "Радуга")),
+                        "Жёлтый", "Радуга", "Своя"),
+                action("palette", "Открыть палитру"),
+                toggle("others", "И на других (не на FunTime)", true)),
         JUMPCIRCLE("Jump circles", Tab.VISUAL, false, "Круг под ногами, когда прыгаешь",
                 choice("style", "Вид", 1, "Круг", "Лотос", "Иней"),
                 choice("color", "Цвет", 0, TINTS),
                 slider("size", "Размер", 100, 60, 180, "%")),
         WEATHER("Weather", Tab.VISUAL, false, "Своя погода на твоём экране. На сервере она не меняется",
-                choice("type", "Погода", 3, "Ясно", "Дождь", "Гроза", "Снег")),
+                choice("type", "Погода", 3, "Ясно", "Дождь", "Гроза", "Снег"),
+                slider("amount", "Сколько осадков", 70, 20, 100, "%"),
+                toggle("ground", "Снег на земле", true)),
         SEEINVIS("See invisible", Tab.VISUAL, false, "Невидимые видны полупрозрачными. Только в одиночной игре"),
 
         // HUD
@@ -148,19 +152,20 @@ public final class Config {
         SCROLLER("Item scroller", Tab.UTILITIES, false, "Быстро перекладывает предметы. На FunTime выключен",
                 toggle("wheel", "Shift + колесо мыши", true),
                 toggle("drag", "Shift + провести ЛКМ", true)),
-        SLOTLOCK("Lock slot", Tab.UTILITIES, false, "Из закрытого слота нельзя выкинуть вещь. Быстро: наведи в инвентаре и нажми клавишу",
+        SLOTLOCK("Lock slot", Tab.UTILITIES, false, "Из закрытого слота нельзя выкинуть вещь на Q. Переносить можно. Замок: наведи в инвентаре и нажми клавишу",
                 action("choose", "Выбрать слоты"),
                 key("key", "Клавиша замка", 76),
                 choice("when", "Когда работает", 0, "Всегда", "Только в бою")),
-        MACE("Mace Helper", Tab.UTILITIES, false, "Булава полностью готова: слот горит зелёным",
-                toggle("text", "Надпись у прицела", true)),
+        MACE("Mace Helper", Tab.UTILITIES, false,
+                "Булава в руке светится: красная не готова, оранжевая почти, зелёная готова",
+                toggle("glint", "Блеск, когда готова", true)),
         PICKUP("Pickup Logger", Tab.UTILITIES, false, "Пишет, что ты подобрал, и на 5 секунд подсвечивает слот",
                 toggle("chat", "Писать в чат (видишь только ты)", true)),
         FALL("Fall Damage", Tab.UTILITIES, false, "Круг там, куда падаешь: зелёный цел, оранжевый урон, красный смерть",
                 toggle("circle", "Круг на земле", true),
                 toggle("panel", "Панель на экране", true)),
         AUTOLEAVE("Auto leave", Tab.UTILITIES, false,
-                "Выходит с сервера, когда вне боя опасно. Во время боя не выходит. На FunTime выключен",
+                "Выходит с сервера, когда вне боя опасно. В бою и 40 секунд после него не выходит. На FunTime выключен",
                 toggle("lowhp", "Если мало здоровья", true),
                 slider("hearts", "При сердцах", 3, 1, 10, ""),
                 toggle("stranger", "Если рядом не друг", false),
@@ -176,15 +181,30 @@ public final class Config {
                 toggle("top", "Отмечать 3 места", true),
                 toggle("titles", "Только в окне аукциона", true)),
         SHULKER("Shulker preview", Tab.UTILITIES, false, "Наведи мышку на шалкер и увидишь, что внутри"),
-        FTHELPER("FT Helper", Tab.UTILITIES, false, "Подсказки по предметам FunTime. Сам ничего не нажимает",
-                toggle("ring", "Круг радиуса", true),
-                slider("radius", "Радиус круга", 10, 3, 20, " бл.")),
+        FTHELPER("FT Helper", Tab.UTILITIES, false, "Зоны предметов FunTime. Размеры примерные: проверь в игре и подстрой. Сам ничего не нажимает",
+                toggle("ring", "Показывать зону предмета", true),
+                slider("trap", "Трапка: сторона куба", 5, 3, 11, " бл."),
+                slider("plast", "Пласт: радиус (примерно)", 3, 1, 15, " бл."),
+                slider("disor", "Дезориентация (примерно)", 10, 2, 30, " бл."),
+                slider("dust", "Явная пыль (примерно)", 10, 2, 30, " бл."),
+                slider("aura", "Божья аура (примерно)", 3, 1, 20, " бл."),
+                slider("snow", "Снежок заморозка (примерно)", 5, 1, 20, " бл."),
+                slider("tornado", "Огненный смерч (примерно)", 10, 2, 30, " бл.")),
         HEALING("Healing Helper", Tab.UTILITIES, false, "Подсказывает, где лечилка. Сам не ест",
                 slider("hearts", "При сердцах", 6, 1, 10, "")),
         PREDICT("Predictions", Tab.UTILITIES, false, "Линия полёта и круг в точке падения",
+                toggle("players", "Красная на игроке (не на FunTime)", true),
                 choice("color", "Цвет", 0, TINTS),
                 slider("width", "Толщина линии", 3, 1, 6, "")),
-        OPTIMIZE("Оптимизация", Tab.UTILITIES, false, "Лёгкие настройки графики"),
+        OPTIMIZE("Оптимизация", Tab.UTILITIES, false, "Больше FPS. Выключишь, и настройки графики вернутся",
+                choice("level", "Режим", 0, "Баланс", "Максимум FPS"),
+                toggle("particles", "Меньше частиц", true),
+                toggle("effects", "Без теней и облаков", true),
+                toggle("world", "Проще графика мира", true),
+                toggle("distance", "Меньше дальность", true),
+                toggle("vsync", "Без VSync и лимита FPS", true),
+                toggle("cull", "Прятать далёкие мелочи", true),
+                slider("range", "Мелочи дальше", 32, 12, 64, " бл.")),
 
         // Cosmetic
         WINGS("Крылья", Tab.COSMETIC, false, "Видны только тебе (F5)",
@@ -194,6 +214,15 @@ public final class Config {
         CAPE("Плащ FERNO", Tab.COSMETIC, false, "Плащ с нашим логотипом. Видишь только ты (F5)",
                 choice("style", "Вид", 0, "Тёмный", "Огненный", "Светлый"),
                 toggle("elytra", "И на элитрах", true)),
+        HAT("Шапки", Tab.COSMETIC, false, "Шапка на голове. Видишь только ты (F5)",
+                choice("style", "Шапка", 0, CosmeticArt.HATS)),
+        BOOTS("Сапоги", Tab.COSMETIC, false, "Сапоги на ногах. Видишь только ты (F5)",
+                choice("style", "Сапоги", 0, CosmeticArt.BOOTS)),
+        NEWYEAR("Новый год", Tab.COSMETIC, false, "Новогодний набор. Видишь только ты (F5)",
+                toggle("scarf", "Шарф", true),
+                toggle("garland", "Гирлянда", true),
+                toggle("gifts", "Подарки вокруг", true),
+                toggle("flakes", "Снежинки вокруг", true)),
         PATRIK("Patrik", Tab.COSMETIC, false, "Заяц-питомец. Виден только тебе",
                 toggle("name", "Имя над головой", true));
 
@@ -289,6 +318,9 @@ public final class Config {
 
     /** Слоты с замком: бит с номером слота */
     public static long lockedSlots;
+
+    /** Свой цвет брони из палитры, 0xRRGGBB */
+    public static int armorRgb = 0x8A5CFF;
 
     /** Настройки графики до включения оптимизации, чтобы вернуть их обратно */
     public static String savedVideo = "";
@@ -390,6 +422,7 @@ public final class Config {
             for (int i = 0; i < crosshair.length; i++) crosshair[i] = cells.charAt(i) == '1';
         }
         savedVideo = p.getProperty("savedVideo", "");
+        armorRgb = number(p, "armorRgb", 0x8A5CFF, 0, 0xFFFFFF);
         try {
             lockedSlots = Long.parseLong(p.getProperty("lockedSlots", "0"));
         } catch (NumberFormatException e) {
@@ -418,6 +451,7 @@ public final class Config {
         for (boolean b : crosshair) cells.append(b ? '1' : '0');
         p.setProperty("crosshair", cells.toString());
         p.setProperty("savedVideo", savedVideo);
+        p.setProperty("armorRgb", String.valueOf(armorRgb));
         p.setProperty("lockedSlots", String.valueOf(lockedSlots));
         try (OutputStream out = Files.newOutputStream(file())) {
             p.store(out, "FERNO VISUAL");
