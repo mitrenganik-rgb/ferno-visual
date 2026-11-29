@@ -43,7 +43,9 @@ public final class Draw {
 
     /** Сколько настоящих пикселей экрана в одной единице интерфейса */
     private static float density(DrawContext c) {
-        return MinecraftClient.getInstance().getWindow().getScaleFactor() * Math.abs(c.getMatrices().m00());
+        // длина первого столбца матрицы: масштаб остаётся верным и при повороте
+        return MinecraftClient.getInstance().getWindow().getScaleFactor()
+                * (float) Math.hypot(c.getMatrices().m00(), c.getMatrices().m01());
     }
 
     private static void sprite(DrawContext c, Tex.Sprite s, int x, int y, int w, int h,
@@ -83,6 +85,24 @@ public final class Draw {
         Tex.Sprite s = Tex.image(path, Math.max(1, Math.min(2048, Math.round(w * k))),
                 Math.max(1, Math.min(2048, Math.round(h * k))));
         if (s != null) sprite(c, s, x, y, w, h, 0, 0, s.w(), s.h(), 0xFFFFFFFF);
+    }
+
+    /** То же самое, но с прозрачностью или оттенком */
+    public static void image(DrawContext c, String path, int x, int y, int w, int h, int color) {
+        float k = density(c);
+        Tex.Sprite s = Tex.image(path, Math.max(1, Math.min(2048, Math.round(w * k))),
+                Math.max(1, Math.min(2048, Math.round(h * k))));
+        if (s != null) sprite(c, s, x, y, w, h, 0, 0, s.w(), s.h(), color);
+    }
+
+    /** Смешивает два цвета: part = 0 даёт первый, 1 второй. Результат без прозрачности */
+    public static int mix(int first, int second, float part) {
+        int result = 0;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            int a = first >> shift & 255, b = second >> shift & 255;
+            result |= Math.round(a + (b - a) * part) << shift;
+        }
+        return result;
     }
 
     public static void whole(DrawContext c, Tex.Sprite s, int x, int y, int w, int h, int color) {

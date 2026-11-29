@@ -3,8 +3,13 @@ package dev.ferno.visual;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.TitleScreen;
@@ -20,6 +25,9 @@ public class FernoClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Config.load();
+        Friends.load();
+        // .friend в чате обрабатывает мод, на сервер такое сообщение не уходит
+        ClientSendMessageEvents.ALLOW_CHAT.register(message -> !Friends.command(message));
 
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of("fernovisual", "main"));
         menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
@@ -34,10 +42,27 @@ public class FernoClient implements ClientModInitializer {
             }
         });
 
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            ScreenEvents.afterRender(screen).register((current, context, mouseX, mouseY, delta) -> {
+                AucHelper.render(current, context);
+                InventoryTools.render(current, context);
+                Shulker.render(current, context, mouseX, mouseY);
+            });
+            if (screen instanceof HandledScreen<?>) {
+                ScreenKeyboardEvents.allowKeyPress(screen)
+                        .register((current, input) -> !InventoryTools.key(current, input));
+                ScreenMouseEvents.allowMouseScroll(screen)
+                        .register((current, x, y, horizontal, vertical) -> !InventoryTools.scroll(current, vertical));
+            }
+        });
+
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
-            if (world.isClient() && !player.isSpectator()) Features.onAttack(entity);
+            if (world.isClient() && !player.isSpectator()) {
+                Features.onAttack(entity);
+                Extras.onAttack(entity);
+            }
             return ActionResult.PASS;
         });
     }

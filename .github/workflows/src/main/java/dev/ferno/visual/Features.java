@@ -11,7 +11,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.passive.RabbitEntity;
 import net.minecraft.item.ItemStack;
@@ -40,7 +39,6 @@ public final class Features {
     private static Entity lastTarget;
     private static long lastHit;
 
-    private static StatusEffectInstance ourNightVision;
     private static int appliedHitColor = 0xB2FF0000;
     private static boolean grassHidden;
     private static long lastSwap;
@@ -78,16 +76,19 @@ public final class Features {
         fog(mc);
         grass(mc);
         hitColor(mc);
+        Glint.tick(mc);
+        Extras.tick(mc);
+        JumpCircles.tick(mc);
         if (mc.player == null || mc.world == null) {
             bot = null;
             pet = null;
-            ourNightVision = null;
             attacked.clear();
+            Effects.clear();
+            Emotes.stop();
             lastTarget = null;
             return;
         }
         if (mc.isPaused()) return;
-        fullBright(mc.player);
         // Затемнение вардена на FunTime запрещено, поэтому там не убираем
         if (noRender("warden") && !Config.onFuntime()) {
             mc.player.removeStatusEffectInternal(StatusEffects.DARKNESS);
@@ -96,6 +97,10 @@ public final class Features {
         patrik(mc);
         kills(mc);
         fire(mc);
+        Effects.tick(mc);
+        Knives.tick(mc);
+        Emotes.tick(mc);
+        Falls.tick(mc);
     }
 
     private static void binds(MinecraftClient mc) {
@@ -107,6 +112,8 @@ public final class Features {
             if (!down || was || mc.currentScreen != null || mc.player == null) continue;
             if (m == Config.Module.AUTOSWAP) {
                 swap(mc);
+            } else if (m == Config.Module.EMOTES) {
+                if (m.enabled) mc.setScreen(new EmoteWheel());
             } else {
                 m.enabled = !m.enabled;
                 Config.save();
@@ -209,20 +216,6 @@ public final class Features {
         appliedHitColor = want;
     }
 
-    private static void fullBright(ClientPlayerEntity player) {
-        StatusEffectInstance current = player.getStatusEffect(StatusEffects.NIGHT_VISION);
-        if (Config.Module.FULLBRIGHT.active()) {
-            if (current == null) {
-                ourNightVision = new StatusEffectInstance(StatusEffects.NIGHT_VISION,
-                        StatusEffectInstance.INFINITE, 0, false, false, false);
-                player.addStatusEffect(ourNightVision);
-            }
-        } else if (ourNightVision != null) {
-            if (current == ourNightVision) player.removeStatusEffectInternal(StatusEffects.NIGHT_VISION);
-            ourNightVision = null;
-        }
-    }
-
     // ───── Fake Player: существует только у тебя, только в одиночной игре ─────
 
     private static void removeBot() {
@@ -273,7 +266,9 @@ public final class Features {
         bot.animateDamage(mc.player.getYaw());
         mc.world.playSoundClient(SoundEvents.ENTITY_PLAYER_HURT, SoundCategory.PLAYERS, 1f, 1f);
         if (botHealth <= 0) {
-            killEffect(mc, bot);
+            defeated(mc, bot);
+            // на боте можно проверить и эффект тотема
+            if (Config.Module.TOTEMFX.active()) Effects.totem(bot);
             botHealth = 20;
             message(mc, "FernoBot побеждён! Здоровье восстановлено");
         } else {
@@ -361,6 +356,7 @@ public final class Features {
             lastHit = System.currentTimeMillis();
             attacked.put(target, lastHit);
         }
+        if (target instanceof LivingEntity && Config.Module.SPLASH.active()) Effects.splash(mc, target);
         if (target == bot) hitBot(mc);
     }
 
@@ -384,12 +380,29 @@ public final class Features {
             var entry = it.next();
             Entity e = entry.getKey();
             if (e != bot && e instanceof LivingEntity living && living.isDead()) {
-                if (Config.Module.KILL.active()) killEffect(mc, e);
+                defeated(mc, e);
                 it.remove();
             } else if (now - entry.getValue() > 6000 || e.isRemoved()) {
                 it.remove();
             }
         }
+    }
+
+    private static void defeated(MinecraftClient mc, Entity target) {
+        killEffect(mc, target);
+        if (Config.Module.AFTERGLOW.active()) Effects.afterglow(target);
+    }
+
+    /** У кого-то сработал тотем: об этом сообщает сам сервер */
+    public static void onTotem(Entity entity) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (!Config.Module.TOTEMFX.active() || !(entity instanceof LivingEntity)) return;
+        if (entity == mc.player && !Config.Module.TOTEMFX.flag("self")) return;
+        Effects.totem(entity);
+    }
+
+    public static Entity bot() {
+        return bot;
     }
 
     private static void killEffect(MinecraftClient mc, Entity target) {

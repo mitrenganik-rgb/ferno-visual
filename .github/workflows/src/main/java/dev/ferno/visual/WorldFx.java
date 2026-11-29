@@ -30,7 +30,7 @@ public final class WorldFx {
     }
 
     /** Четырёхугольник рисуем с обеих сторон */
-    private static void quad(Vec3d a, Vec3d b, Vec3d c, Vec3d d, int color) {
+    static void quad(Vec3d a, Vec3d b, Vec3d c, Vec3d d, int color) {
         DrawStyle style = DrawStyle.filled(color);
         GizmoDrawing.quad(a, b, c, d, style);
         GizmoDrawing.quad(d, c, b, a, style);
@@ -78,6 +78,9 @@ public final class WorldFx {
                     Draw.alpha(Config.accent(), 220), 3f);
         }
         if (Config.Module.PREDICT.active()) Predictions.render(mc, tickDelta);
+        Effects.render(mc, tickDelta);
+        JumpCircles.render();
+        Falls.render();
         renderWaves();
     }
 
@@ -102,9 +105,14 @@ public final class WorldFx {
         int style = m.value("style");
         int color = Config.tint(m.value("color"));
         if (style == 1 && m.value("color") == 0) color = 0xFFF4F6FF;
-        double size = m.value("size") / 100.0;
-        double flap = Math.toRadians(32 + 20 * Math.sin(System.currentTimeMillis() / 330.0));
-        Vec3d root = back.add(forward.multiply(-0.17));
+        double flap = 32 + 20 * Math.sin(System.currentTimeMillis() / 330.0);
+        wingPair(back.add(forward.multiply(-0.17)), forward, right, style, m.value("size") / 100.0, flap, color, 1);
+    }
+
+    /** Пара крыльев из точки root. strength от 0 до 1: насколько они видны */
+    static void wingPair(Vec3d root, Vec3d forward, Vec3d right, int style, double size, double flapDegrees,
+                         int color, double strength) {
+        double flap = Math.toRadians(flapDegrees);
         float[][] shape = Shapes.WINGS[style];
         for (int side = -1; side <= 1; side += 2) {
             Vec3d out = right.multiply(side * Math.cos(flap)).add(forward.multiply(-Math.sin(flap)));
@@ -114,13 +122,15 @@ public final class WorldFx {
                 p[i] = start.add(out.multiply(shape[i][0] * size)).add(0, shape[i][1] * size, 0);
             }
             for (int i = 1; i < p.length - 1; i++) {
-                quad(p[0], p[i], p[i + 1], p[i + 1], Draw.alpha(color, style == 1 ? 90 : 70));
+                quad(p[0], p[i], p[i + 1], p[i + 1], Draw.alpha(color, (int) ((style == 1 ? 90 : 70) * strength)));
             }
             for (int i = 0; i < p.length; i++) {
-                line(p[i], p[(i + 1) % p.length], Draw.alpha(color, 255), 2.5f);
+                line(p[i], p[(i + 1) % p.length], Draw.alpha(color, (int) (255 * strength)), 2.5f);
             }
             // прожилки
-            for (int i = 2; i < p.length - 2; i += 2) line(p[0], p[i], Draw.alpha(color, 150), 1.5f);
+            for (int i = 2; i < p.length - 2; i += 2) {
+                line(p[0], p[i], Draw.alpha(color, (int) (150 * strength)), 1.5f);
+            }
         }
     }
 
@@ -197,12 +207,104 @@ public final class WorldFx {
                 || living.isInvisible() || !player.canSee(living)) return;
         Config.Module m = Config.Module.TARGETESP;
         int color = Draw.alpha(Config.tint(m.value("color")), 255);
-        double wave = (Math.sin(System.currentTimeMillis() / 300.0) + 1) / 2;
-        Vec3d center = living.getLerpedPos(tickDelta).add(0, living.getHeight() * wave, 0);
+        Vec3d base = living.getLerpedPos(tickDelta);
+        double height = living.getHeight();
         double radius = living.getWidth() * 0.9;
-        flatRing(center, radius, color, 4f);
-        flatRing(center.add(0, -0.07, 0), radius, Draw.alpha(color, 120), 2f);
-        flatRing(center.add(0, -0.14, 0), radius, Draw.alpha(color, 50), 2f);
+        double time = System.currentTimeMillis() % 1_000_000 / 1000.0;
+        switch (m.value("style")) {
+            case 1 -> ghosts(base, height, radius, time, color);
+            case 2 -> crystals(base, height, radius, time, color);
+            case 3 -> reticle(player, base.add(0, height * 0.55, 0), radius, time, color);
+            case 4 -> spiral(base, height, radius, time, color);
+            case 5 -> crown(base.add(0, height + 0.22, 0), radius * 0.7, time, color);
+            default -> {
+                double wave = (Math.sin(time * 3.3) + 1) / 2;
+                Vec3d center = base.add(0, height * wave, 0);
+                flatRing(center, radius, color, 4f);
+                flatRing(center.add(0, -0.07, 0), radius, Draw.alpha(color, 120), 2f);
+                flatRing(center.add(0, -0.14, 0), radius, Draw.alpha(color, 50), 2f);
+            }
+        }
+    }
+
+    private static Vec3d orbit(Vec3d base, double angle, double radius, double y) {
+        return base.add(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+    }
+
+    /** Три светящихся призрака с хвостами летают вокруг цели */
+    private static void ghosts(Vec3d base, double height, double radius, double time, int color) {
+        for (int g = 0; g < 3; g++) {
+            for (int i = 0; i < 16; i++) {
+                double t = time - i * 0.028;
+                Vec3d p = orbit(base, t * 3.6 + g * Math.PI * 2 / 3, radius + 0.12,
+                        height * (0.5 + 0.38 * Math.sin(t * 2.2 + g * 2.1)));
+                int a = 230 - i * 13;
+                GizmoDrawing.point(p, Draw.alpha(color, a / 3), 17f - i * 0.8f);
+                GizmoDrawing.point(p, Draw.alpha(i < 3 ? 0xFFFFFF : color, a), 8f - i * 0.4f);
+            }
+        }
+    }
+
+    private static void crystals(Vec3d base, double height, double radius, double time, int color) {
+        for (int k = 0; k < 6; k++) {
+            Vec3d c = orbit(base, time * 1.7 + k * Math.PI / 3, radius + 0.25,
+                    height * (k % 2 == 0 ? 0.35 : 0.72) + Math.sin(time * 3 + k) * 0.08);
+            Vec3d top = c.add(0, 0.17, 0), bottom = c.add(0, -0.17, 0);
+            Vec3d[] side = {c.add(0.07, 0, 0), c.add(0, 0, 0.07), c.add(-0.07, 0, 0), c.add(0, 0, -0.07)};
+            for (int i = 0; i < 4; i++) {
+                Vec3d next = side[(i + 1) % 4];
+                quad(top, side[i], next, next, Draw.alpha(color, 90));
+                quad(bottom, side[i], next, next, Draw.alpha(color, 60));
+                line(top, side[i], color, 2f);
+                line(bottom, side[i], color, 2f);
+                line(side[i], next, color, 1.5f);
+            }
+        }
+    }
+
+    /** Квадратный прицел из четырёх уголков, повёрнутый к тебе */
+    private static void reticle(ClientPlayerEntity player, Vec3d center, double radius, double time, int color) {
+        Vec3d toEye = player.getEyePos().subtract(center).normalize();
+        Vec3d side = new Vec3d(-toEye.z, 0, toEye.x).normalize();
+        Vec3d up = side.crossProduct(toEye).normalize();
+        double size = radius * (1.25 + 0.12 * Math.sin(time * 6));
+        Vec3d front = center.add(toEye.multiply(radius + 0.05));
+        for (int k = 0; k < 4; k++) {
+            double a = time * 2 + k * Math.PI / 2;
+            Vec3d u = side.multiply(Math.cos(a)).add(up.multiply(Math.sin(a)));
+            Vec3d v = side.multiply(-Math.sin(a)).add(up.multiply(Math.cos(a)));
+            Vec3d corner = front.add(u.multiply(size));
+            line(corner, corner.add(u.multiply(-size * 0.35)).add(v.multiply(size * 0.35)), color, 5f);
+            line(corner, corner.add(u.multiply(-size * 0.35)).add(v.multiply(-size * 0.35)), color, 5f);
+        }
+    }
+
+    private static void spiral(Vec3d base, double height, double radius, double time, int color) {
+        for (int strand = 0; strand < 2; strand++) {
+            Vec3d previous = null;
+            for (int i = 0; i <= 48; i++) {
+                double part = i / 48.0;
+                Vec3d p = orbit(base, part * Math.PI * 4 + time * 3 + strand * Math.PI, radius + 0.08, part * height);
+                if (previous != null) {
+                    int a = (int) (80 + 175 * Math.abs(Math.sin(part * Math.PI * 2 - time * 4)));
+                    line(previous, p, Draw.alpha(color, a), 3f);
+                }
+                previous = p;
+            }
+        }
+    }
+
+    private static void crown(Vec3d center, double radius, double time, int color) {
+        for (int i = 0; i < 10; i++) {
+            double a = time * 1.4 + i * Math.PI / 5, b = a + Math.PI / 10, c = a + Math.PI / 5;
+            Vec3d low = orbit(center, a, radius, 0), peak = orbit(center, b, radius, 0.24),
+                    next = orbit(center, c, radius, 0);
+            quad(low, peak, next, next, Draw.alpha(color, 90));
+            line(low, peak, color, 3f);
+            line(peak, next, color, 3f);
+            line(low, next, color, 3f);
+            GizmoDrawing.point(peak, Draw.alpha(0xFFFFFF, 230), 5f);
+        }
     }
 
     private static void renderWaves() {
