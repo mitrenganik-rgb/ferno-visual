@@ -65,7 +65,9 @@ public final class Config {
                 toggle("wall", "Темнота внутри блоков", true),
                 toggle("fire", "Огонь на экране", true),
                 toggle("grass", "Верх высокой травы", false),
-                toggle("warden", "Затемнение вардена", false)),
+                toggle("warden", "Затемнение вардена", false),
+                toggle("effects", "Плохие эффекты (не на FunTime)", true),
+                toggle("glow", "Свечение (явная пыль)", true)),
 
         XRAY("X-Ray", Tab.VISUAL, false, "Скелет поверх тех, кого ты и так видишь. За стенами не показывает",
                 choice("style", "Вид", 0, "Кости", "Неон", "Голограмма"),
@@ -115,11 +117,6 @@ public final class Config {
                 slider("amount", "Сколько осадков", 70, 20, 100, "%"),
                 toggle("ground", "Снег на земле", true)),
         SEEINVIS("See invisible", Tab.VISUAL, false, "Невидимые видны полупрозрачными. Только в одиночной игре"),
-
-        // Combat
-        TRIGGERBOT("TriggerBot", Tab.COMBAT, false, "Автоматическая атака игрока под прицелом",
-                slider("delay", "Задержка", 2, 0, 20, " тиков"),
-                toggle("players", "Только игроки", true)),
 
         // HUD
         WATERMARK("Watermark", Tab.HUD, true, "Плашка: логотип, ник, пинг и FPS",
@@ -288,7 +285,7 @@ public final class Config {
     }
 
     public enum Tab {
-        VISUAL("Visual"), COMBAT("Combat"), HUD("HUD"), MOVEMENT("Movement"), UTILITIES("Utilities"),
+        VISUAL("Visual"), HUD("HUD"), MOVEMENT("Movement"), UTILITIES("Utilities"),
         COSMETIC("Cosmetic"), SETTINGS("Настройки");
 
         public final String title;

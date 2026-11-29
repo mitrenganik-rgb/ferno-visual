@@ -1,1 +1,1 @@
-{"parent":"minecraft:item/handheld","textures":{"layer0":"fernovisual:item/mace_glow","layer1":"fernovisual:item/mace_grip"}}
+{"parent":"minecraft:item/mace"}

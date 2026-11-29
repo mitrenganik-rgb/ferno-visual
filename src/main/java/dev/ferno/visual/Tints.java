@@ -5,11 +5,13 @@ import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
 import net.minecraft.item.equipment.EquipmentAssetKeys;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.util.Identifier;
+import java.util.HashMap;
+import java.util.Map;
 
 /** Цвет брони. Пока игра рисует чью-то броню, здесь лежит нужный цвет */
 public final class Tints {
     private static int armor;
-    private static RegistryKey<?> white;
+    private static final Map<String, RegistryKey<?>> keys = new HashMap<>();
 
     public static void begin(Object state) {
         armor = 0;
@@ -29,13 +31,15 @@ public final class Tints {
         }
     }
 
-    /** Белая заготовка брони: поверх неё любой цвет виден таким, какой он есть */
+    /** Светлая копия той же брони: рисунок обычный, а любой цвет виден таким, какой он есть */
     public static RegistryKey<?> asset(RegistryKey<?> original) {
         if (armor == 0) return original;
-        if (white == null) {
-            white = RegistryKey.of(EquipmentAssetKeys.REGISTRY_KEY, Identifier.of("fernovisual", "tint"));
-        }
-        return white;
+        Identifier id = original.getValue();
+        // для незнакомой брони с сервера берём простую белую заготовку
+        String name = id.getNamespace().equals("minecraft") && ArmorTextures.ready(id.getPath())
+                ? "tint_" + id.getPath() : "tint";
+        return keys.computeIfAbsent(name,
+                n -> RegistryKey.of(EquipmentAssetKeys.REGISTRY_KEY, Identifier.of("fernovisual", n)));
     }
 
     public static void end() {

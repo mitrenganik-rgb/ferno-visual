@@ -24,7 +24,9 @@
     "WeatherRenderingMixin",
     "WorldRendererMixin",
     "BossBarAccessor",
-    "EntityCullMixin"
+    "EntityCullMixin",
+    "EffectFogMixin",
+    "OutlineMixin"
   ],
   "injectors": {
     "defaultRequire": 0

@@ -54,10 +54,11 @@ public class FernoScreen extends Screen {
 
     private void layout() {
         int total = W + (opened == null ? 0 : PANEL_GAP + PANEL_W);
-        float fit = Math.min((width - 8) / (float) total, (height - 8) / (float) H);
+        float fit = Math.min((width - 8) / (float) total, (height - 8) / (float) (H + ModelsButton.SPACE));
         scale = Math.max(0.4f, Math.min(Config.menuScale / 100f, fit));
         left = Math.round((width - total * scale) / 2);
-        top = Math.round((height - H * scale) / 2);
+        // меню чуть ниже середины: сверху кнопка моделей
+        top = Math.round((height - (H - ModelsButton.SPACE) * scale) / 2);
         pendingScale = Config.menuScale;
     }
 
@@ -157,6 +158,7 @@ public class FernoScreen extends Screen {
         c.getMatrices().translate((float) left, (float) top);
         c.getMatrices().scale(scale, scale);
 
+        ModelsButton.render(c, W / 2, localX(mouseX), localY(mouseY), false);
         Draw.round(c, 0, 0, W, H, 14, panel(0));
         c.fill(SIDE, 8, SIDE + 1, H - 8, 0x30FFFFFF);
 
@@ -626,6 +628,10 @@ public class FernoScreen extends Screen {
         if (click.button() != 0 && click.button() != 1) return super.mouseClicked(click, doubled);
         boolean rightButton = click.button() == 1;
         double mx = localX(click.x()), my = localY(click.y());
+        if (!rightButton && ModelsButton.hit(W / 2, mx, my)) {
+            client.setScreen(new ModelsScreen());
+            return true;
+        }
 
         if (profileOpen) {
             double px = (click.x() - profileX()) / scale;

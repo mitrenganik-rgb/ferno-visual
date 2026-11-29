@@ -70,6 +70,11 @@ public final class Features {
         return Config.Module.NORENDER.active() && Config.Module.NORENDER.flag(what);
     }
 
+    /** Убирать слепоту, темноту и тошноту с экрана. На FunTime это запрещено */
+    public static boolean hideBadEffects() {
+        return noRender("effects") && !Config.onFuntime();
+    }
+
     public static void tick(MinecraftClient mc) {
         binds(mc);
         freeLook(mc);
@@ -93,6 +98,11 @@ public final class Features {
         // Затемнение вардена на FunTime запрещено, поэтому там не убираем
         if (noRender("warden") && !Config.onFuntime()) {
             mc.player.removeStatusEffectInternal(StatusEffects.DARKNESS);
+        }
+        // темнота и тошнота это только картинка. Слепоту не снимаем, а убираем её туман (миксин)
+        if (hideBadEffects()) {
+            mc.player.removeStatusEffectInternal(StatusEffects.DARKNESS);
+            mc.player.removeStatusEffectInternal(StatusEffects.NAUSEA);
         }
         fakePlayer(mc);
         patrik(mc);
