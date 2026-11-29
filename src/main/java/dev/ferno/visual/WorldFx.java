@@ -79,6 +79,8 @@ public final class WorldFx {
         }
         if (Config.Module.PREDICT.active()) Predictions.render(mc, tickDelta);
         Effects.render(mc, tickDelta);
+        JumpCircles.render();
+        Falls.render();
         renderWaves();
     }
 

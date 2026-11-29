@@ -3,6 +3,7 @@ package dev.ferno.visual;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.PlayerSkinDrawer;
 import net.minecraft.client.gui.screen.ChatScreen;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.RenderTickCounter;
@@ -37,26 +38,36 @@ public final class Hud {
     private static Config.Element dragged;
     private static int grabX, grabY;
     private static boolean mouseWasDown;
+    private static Config.Element resized;
+    private static int resizeCorner, anchorX, anchorY, grabSize;
+    private static boolean scaled;
+
+    private record Close(Config.Module module, int x, int y, int w, int h) {
+    }
+
+    // крестики на панелях: нажимаются, пока открыт чат
+    private static final List<Close> closes = new ArrayList<>();
+
+    static void closeButton(Config.Element e, Config.Module module, int x, int y, int w, int h) {
+        int[] b = boxes.get(e);
+        if (b == null) return;
+        // переводим в координаты экрана с учётом размера элемента
+        closes.add(new Close(module, b[0] + Math.round((x - b[0]) * e.scale), b[1] + Math.round((y - b[1]) * e.scale),
+                Math.round(w * e.scale), Math.round(h * e.scale)));
+    }
 
     public static void render(DrawContext c, RenderTickCounter tick) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null || mc.options.hudHidden) return;
         int width = c.getScaledWindowWidth();
         int height = c.getScaledWindowHeight();
+        finish(c);
         boxes.clear();
+        closes.clear();
 
         lowHp(c, mc, width, height);
 
-        if (Config.Module.WATERMARK.active()) {
-            String text = "FERNO VISUAL";
-            if (Config.Module.WATERMARK.flag("nick")) text += " | " + mc.getSession().getUsername();
-            if (Config.Module.WATERMARK.flag("fps")) text += " | " + mc.getCurrentFps() + " FPS";
-            int w = Draw.width(text) + 32;
-            int[] p = place(c, Config.Element.WATERMARK, w, 20, 6, 6);
-            Draw.round(c, p[0], p[1], w, 20, 7, BG);
-            Draw.logo(c, p[0] + 4, p[1] + 2, 16);
-            Draw.text(c, text, p[0] + 25, p[1] + 5, WHITE);
-        }
+        if (Config.Module.WATERMARK.active()) HudPanels.watermark(c, mc);
 
         // CPS: считаем нажатия кнопки атаки
         long now = System.currentTimeMillis();
@@ -119,11 +130,15 @@ public final class Hud {
         if (Config.Module.FTHELPER.active()) ftHelper(c, mc, width, height);
         if (Config.Module.PLAYERNEAR.active()) playerNear(c, mc, width, height);
 
+        HudPanels.render(c, mc, width, height);
+
+        finish(c);
+        Extras.hotbar(c, mc, width, height);
         drag(c, mc, width, height);
     }
 
     /** Пока открыт чат, показываем пустые элементы, чтобы их можно было перетащить */
-    private static boolean editing(MinecraftClient mc) {
+    static boolean editing(MinecraftClient mc) {
         return mc.currentScreen instanceof ChatScreen;
     }
 
@@ -267,80 +282,222 @@ public final class Hud {
         }
     }
 
-    /** Только те, кого ты правда видишь: без невидимок и без тех, кто за стеной */
+    private static final float[][] CHEVRON = {{0.5f, 0.12f}, {0.96f, 0.66f}, {0.76f, 0.84f}, {0.5f, 0.52f},
+            {0.24f, 0.84f}, {0.04f, 0.66f}};
+    private static final float[][] ARROW_UP = {{0.5f, 0f}, {1f, 0.42f}, {0.66f, 0.42f}, {0.66f, 1f},
+            {0.34f, 1f}, {0.34f, 0.42f}, {0f, 0.42f}};
+    private static final float[][] ARROW_DOWN = {{0.5f, 1f}, {1f, 0.58f}, {0.66f, 0.58f}, {0.66f, 0f},
+            {0.34f, 0f}, {0.34f, 0.58f}, {0f, 0.58f}};
+
+    /** Игроки рядом: лицо, ник, расстояние и стрелка в их сторону. Невидимок не показываем */
     private static void playerNear(DrawContext c, MinecraftClient mc, int width, int height) {
         int range = Config.Module.PLAYERNEAR.value("range");
+        boolean walls = Config.Module.PLAYERNEAR.flag("walls");
         List<AbstractClientPlayerEntity> near = new ArrayList<>();
         for (AbstractClientPlayerEntity other : mc.world.getPlayers()) {
             if (other != mc.player && other != Features.bot() && !other.isInvisible() && !other.isSpectator()
-                    && mc.player.distanceTo(other) <= range && mc.player.canSee(other)) {
+                    && mc.player.distanceTo(other) <= range && (walls || mc.player.canSee(other))) {
                 near.add(other);
             }
         }
         if (near.isEmpty() && !editing(mc)) return;
         near.sort(Comparator.comparingDouble(p -> mc.player.distanceTo(p)));
-        int rows = Math.max(1, Math.min(6, near.size()));
-        int w = 130, h = 18 + rows * 12;
-        int[] p = place(c, Config.Element.PLAYERNEAR, w, h, width - w - 4, height / 2 - h - 6);
-        Draw.round(c, p[0], p[1], w, h, 8, BG);
-        Draw.text(c, "Player near", p[0] + 7, p[1] + 4, Config.accent());
-        for (int i = 0; i < Math.min(6, near.size()); i++) {
-            String distance = Math.round(mc.player.distanceTo(near.get(i))) + " м";
-            int y = p[1] + 17 + i * 12;
-            Draw.text(c, Draw.trim(near.get(i).getName().getString(), w - 50), p[0] + 7, y, WHITE);
-            Draw.text(c, distance, p[0] + w - 7 - Draw.width(distance), y, 0xFFAAADB5);
+        int rows = Math.min(6, near.size());
+        int w = 158, h = 28 + Math.max(1, rows) * 20;
+        int[] p = place(c, Config.Element.PLAYERNEAR, w, h, width - w - 6, height / 2 - h / 2 - 20);
+        int x = p[0], y = p[1];
+        int accent = Config.accent();
+        // тонкая рамка и фон с оттенком цвета клиента
+        Draw.round(c, x - 1, y - 1, w + 2, h + 2, 11, Draw.alpha(Draw.mix(0x2A2B35, accent, 0.35f), 150));
+        Draw.round(c, x, y, w, h, 10, Draw.alpha(Draw.mix(0x14151C, accent, 0.10f), 232));
+
+        Draw.polygon(c, "arrowUp", ARROW_UP, x + 8, y + 6, 5, 10, accent);
+        Draw.polygon(c, "arrowDown", ARROW_DOWN, x + 15, y + 8, 5, 10, accent);
+        Draw.text(c, "Players Near", x + 25, y + 6, WHITE);
+        String count = String.valueOf(near.size());
+        Draw.text(c, count, x + w - 10 - Draw.width(count), y + 6, Draw.alpha(Draw.mix(0xFFFFFF, accent, 0.45f), 255));
+        c.fill(x + 8, y + 22, x + w - 8, y + 23, Draw.alpha(accent, 70));
+        if (rows == 0) Draw.center(c, "никого рядом", x + w / 2, y + 32, 0xFF8C8F98);
+
+        var network = mc.getNetworkHandler();
+        for (int i = 0; i < rows; i++) {
+            AbstractClientPlayerEntity other = near.get(i);
+            int row = y + 26 + i * 20;
+            String name = other.getName().getString();
+            boolean friend = Friends.is(name);
+            var entry = network == null ? null : network.getPlayerListEntry(other.getUuid());
+            if (entry != null) {
+                PlayerSkinDrawer.draw(c, entry.getSkinTextures(), x + 8, row + 2, 14);
+                // срезаем уголки лица, чтобы оно выглядело круглее
+                int corner = Draw.alpha(Draw.mix(0x14151C, accent, 0.10f), 255);
+                for (int cx : new int[]{x + 8, x + 21}) {
+                    for (int cy : new int[]{row + 2, row + 15}) c.fill(cx, cy, cx + 1, cy + 1, corner);
+                }
+            } else {
+                Draw.circle(c, x + 8, row + 2, 14, Draw.alpha(accent, 160));
+                Draw.center(c, name.isEmpty() ? "?" : name.substring(0, 1), x + 15, row + 4, WHITE);
+            }
+
+            float distance = mc.player.distanceTo(other);
+            String label = Math.round(distance) + "m";
+            int color = distance < 10 ? 0xFFFF6A45 : distance < 20 ? 0xFFFF9D33 : 0xFFC9DE55;
+            int right = x + w - 28;
+            Draw.text(c, label, right - Draw.width(label), row + 4, color);
+            Draw.text(c, Draw.trim(name, right - Draw.width(label) - x - 32), x + 27, row + 4,
+                    friend ? 0xFF000000 | Friends.GREEN : WHITE);
+
+            // стрелка: 0 градусов значит игрок прямо перед тобой
+            double dx = other.getX() - mc.player.getX(), dz = other.getZ() - mc.player.getZ();
+            double turn = Math.toDegrees(Math.atan2(-dx, dz)) - mc.player.getYaw();
+            int circleX = x + w - 23, circleY = row + 1;
+            Draw.circle(c, circleX, circleY, 16, Draw.alpha(accent, 60));
+            c.getMatrices().pushMatrix();
+            c.getMatrices().translate(circleX + 8f, circleY + 8f);
+            c.getMatrices().rotate((float) Math.toRadians(turn));
+            Draw.polygon(c, "chevron", CHEVRON, -5, -5, 10, 10,
+                    0xFF000000 | Draw.mix(accent, 0xFFFFFF, 0.2f));
+            c.getMatrices().popMatrix();
         }
     }
 
-    private static int[] place(DrawContext c, Config.Element e, int w, int h, int defX, int defY) {
-        int maxX = Math.max(0, c.getScaledWindowWidth() - w);
-        int maxY = Math.max(0, c.getScaledWindowHeight() - h);
+    /** Ставит элемент на место и включает его размер. Всё, что рисуется дальше, увеличивается вместе с ним */
+    static int[] place(DrawContext c, Config.Element e, int w, int h, int defX, int defY) {
+        finish(c);
+        int sw = Math.round(w * e.scale), sh = Math.round(h * e.scale);
+        int maxX = Math.max(0, c.getScaledWindowWidth() - sw);
+        int maxY = Math.max(0, c.getScaledWindowHeight() - sh);
         int x = e.x < 0 ? defX : Math.round(e.x * maxX);
         int y = e.y < 0 ? defY : Math.round(e.y * maxY);
         x = Math.max(0, Math.min(maxX, x));
         y = Math.max(0, Math.min(maxY, y));
-        boxes.put(e, new int[]{x, y, w, h});
+        boxes.put(e, new int[]{x, y, sw, sh, w, h});
+        if (e.scale != 1) {
+            c.getMatrices().pushMatrix();
+            c.getMatrices().translate((float) x, (float) y);
+            c.getMatrices().scale(e.scale, e.scale);
+            c.getMatrices().translate((float) -x, (float) -y);
+            scaled = true;
+        }
         return new int[]{x, y};
     }
 
-    /** Перетаскивание HUD мышкой, пока открыт чат */
+    private static void finish(DrawContext c) {
+        if (!scaled) return;
+        c.getMatrices().popMatrix();
+        scaled = false;
+    }
+
+    /** Пока открыт чат: тяни элемент, чтобы подвинуть, или любой его уголок, чтобы поменять размер */
     private static void drag(DrawContext c, MinecraftClient mc, int width, int height) {
         if (!(mc.currentScreen instanceof ChatScreen)) {
-            if (dragged != null) Config.save();
+            if (dragged != null || resized != null) Config.save();
             dragged = null;
+            resized = null;
             mouseWasDown = false;
             return;
         }
         int[] m = Draw.mouse(c);
         boolean down = Draw.mouseDown();
-        if (down && !mouseWasDown) {
-            for (Map.Entry<Config.Element, int[]> entry : boxes.entrySet()) {
-                int[] b = entry.getValue();
-                if (m[0] >= b[0] && m[0] < b[0] + b[2] && m[1] >= b[1] && m[1] < b[1] + b[3]) {
-                    dragged = entry.getKey();
-                    grabX = m[0] - b[0];
-                    grabY = m[1] - b[1];
+        // уголок под мышкой: бит 1 значит правый, бит 2 значит нижний
+        Config.Element cornerOf = null;
+        int corner = 0;
+        Config.Element under = null;
+        for (Map.Entry<Config.Element, int[]> entry : boxes.entrySet()) {
+            int[] b = entry.getValue();
+            for (int k = 0; k < 4; k++) {
+                int cx = b[0] + ((k & 1) != 0 ? b[2] : 0), cy = b[1] + ((k & 2) != 0 ? b[3] : 0);
+                if (Math.abs(m[0] - cx) <= 5 && Math.abs(m[1] - cy) <= 5) {
+                    cornerOf = entry.getKey();
+                    corner = k;
                 }
             }
+            if (m[0] >= b[0] && m[0] < b[0] + b[2] && m[1] >= b[1] && m[1] < b[1] + b[3]) under = entry.getKey();
+        }
+        if (down && !mouseWasDown) {
+            for (Close close : closes) {
+                if (m[0] >= close.x() && m[0] < close.x() + close.w()
+                        && m[1] >= close.y() && m[1] < close.y() + close.h()) {
+                    close.module().enabled = false;
+                    Config.save();
+                    mouseWasDown = true;
+                    return;
+                }
+            }
+            if (cornerOf != null) {
+                int[] b = boxes.get(cornerOf);
+                resized = cornerOf;
+                resizeCorner = corner;
+                // противоположный уголок стоит на месте
+                anchorX = b[0] + ((corner & 1) != 0 ? 0 : b[2]);
+                anchorY = b[1] + ((corner & 2) != 0 ? 0 : b[3]);
+                grabSize = reach(m) - (b[2] + b[3]);
+            } else if (under != null) {
+                int[] b = boxes.get(under);
+                dragged = under;
+                grabX = m[0] - b[0];
+                grabY = m[1] - b[1];
+            }
+        }
+        if (down && resized != null && boxes.containsKey(resized)) {
+            int[] b = boxes.get(resized);
+            boolean right = (resizeCorner & 1) != 0, bottom = (resizeCorner & 2) != 0;
+            float most = Math.min(2.5f, Math.min((right ? width - anchorX : anchorX) / (float) b[4],
+                    (bottom ? height - anchorY : anchorY) / (float) b[5]));
+            float size = (reach(m) - grabSize) / (float) (b[4] + b[5]);
+            size = Math.max(0.5f, Math.min(Math.max(0.5f, most), size));
+            resized.scale = Math.round(size * 100) / 100f;
+            int sw = Math.round(b[4] * resized.scale), sh = Math.round(b[5] * resized.scale);
+            int x = right ? anchorX : anchorX - sw, y = bottom ? anchorY : anchorY - sh;
+            resized.x = Math.max(0f, Math.min(1f, x / (float) Math.max(1, width - sw)));
+            resized.y = Math.max(0f, Math.min(1f, y / (float) Math.max(1, height - sh)));
         }
         if (down && dragged != null && boxes.containsKey(dragged)) {
             int[] b = boxes.get(dragged);
             dragged.x = Math.max(0f, Math.min(1f, (m[0] - grabX) / (float) Math.max(1, width - b[2])));
             dragged.y = Math.max(0f, Math.min(1f, (m[1] - grabY) / (float) Math.max(1, height - b[3])));
         }
-        if (!down && dragged != null) {
+        if (!down && (dragged != null || resized != null)) {
             dragged = null;
+            resized = null;
             Config.save();
         }
         mouseWasDown = down;
-        for (int[] b : boxes.values()) {
-            c.fill(b[0], b[1], b[0] + b[2], b[1] + 1, Config.accent());
-            c.fill(b[0], b[1] + b[3] - 1, b[0] + b[2], b[1] + b[3], Config.accent());
-            c.fill(b[0], b[1], b[0] + 1, b[1] + b[3], Config.accent());
-            c.fill(b[0] + b[2] - 1, b[1], b[0] + b[2], b[1] + b[3], Config.accent());
+        int accent = Config.accent();
+        for (Map.Entry<Config.Element, int[]> entry : boxes.entrySet()) {
+            Config.Element e = entry.getKey();
+            int[] b = entry.getValue();
+            boolean active = e == resized || e == dragged || resized == null && dragged == null
+                    && (e == under || e == cornerOf);
+            int line = Draw.alpha(accent, active ? 255 : 110);
+            c.fill(b[0], b[1], b[0] + b[2], b[1] + 1, line);
+            c.fill(b[0], b[1] + b[3] - 1, b[0] + b[2], b[1] + b[3], line);
+            c.fill(b[0], b[1] + 1, b[0] + 1, b[1] + b[3] - 1, line);
+            c.fill(b[0] + b[2] - 1, b[1] + 1, b[0] + b[2], b[1] + b[3] - 1, line);
+            for (int k = 0; k < 4; k++) {
+                boolean hot = (e == cornerOf && resized == null && k == corner) || (e == resized && k == resizeCorner);
+                int d = hot ? 9 : active ? 6 : 4;
+                int cx = b[0] + ((k & 1) != 0 ? b[2] : 0), cy = b[1] + ((k & 2) != 0 ? b[3] : 0);
+                Draw.circle(c, cx - d / 2, cy - d / 2, d, hot ? WHITE : line);
+            }
+            if (e == resized) {
+                String percent = Math.round(e.scale * 100) + "%";
+                int pw = Draw.width(percent) + 10;
+                int py = b[1] >= 18 ? b[1] - 18 : b[1] + b[3] + 5;
+                Draw.round(c, b[0] + (b[2] - pw) / 2, py, pw, 14, 6, 0xE015171D);
+                Draw.center(c, percent, b[0] + b[2] / 2, py + 2, WHITE);
+            }
         }
-        String hint = "Перетаскивай HUD мышкой";
-        Draw.text(c, hint, (width - Draw.width(hint)) / 2, height / 2 - 30, WHITE);
+        String hint = "HUD: тяни за середину, чтобы двигать, за уголок, чтобы менять размер";
+        int hw = Draw.width(hint) + 16;
+        Draw.round(c, (width - hw) / 2, height / 2 - 34, hw, 17, 8, 0xB015171D);
+        Draw.center(c, hint, width / 2, height / 2 - 31, WHITE);
+    }
+
+    /** Насколько далеко мышка от неподвижного уголка */
+    private static int reach(int[] mouse) {
+        int dx = (resizeCorner & 1) != 0 ? mouse[0] - anchorX : anchorX - mouse[0];
+        int dy = (resizeCorner & 2) != 0 ? mouse[1] - anchorY : anchorY - mouse[1];
+        return dx + dy;
     }
 
     /** Свечение по краям экрана при низком здоровье */

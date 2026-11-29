@@ -30,6 +30,8 @@ public class FernoScreen extends Screen {
     private int left, top;
     private int slider = -1;      // какой ползунок тянем
     private int pendingScale;     // размер меню применяется, когда отпустишь ползунок
+    private int barDragging;      // тянем полосу прокрутки: 1 список, 2 панель справа
+    private int barGrab;          // за какое место ползунка взялись
     private boolean profileOpen;
     private long profileSince;
 
@@ -142,6 +144,15 @@ public class FernoScreen extends Screen {
             }
         }
 
+        scroll = Math.min(scroll, maxScroll());
+        if (barDragging != 0) {
+            if (Draw.mouseDown() && (barDragging == 1 || opened != null)) {
+                moveBar(localY(mouseY));
+            } else {
+                barDragging = 0;
+            }
+        }
+
         c.getMatrices().pushMatrix();
         c.getMatrices().translate((float) left, (float) top);
         c.getMatrices().scale(scale, scale);
@@ -188,7 +199,12 @@ public class FernoScreen extends Screen {
         } else {
             renderModules(c);
         }
-        if (opened != null) renderOptions(c);
+        double hoverX = localX(mouseX), hoverY = localY(mouseY);
+        drawBar(c, 1, hoverX, hoverY);
+        if (opened != null) {
+            renderOptions(c);
+            drawBar(c, 2, hoverX, hoverY);
+        }
         c.getMatrices().popMatrix();
 
         if (cosmeticOpen()) renderModel(c, mouseX, mouseY);
@@ -205,8 +221,9 @@ public class FernoScreen extends Screen {
             int x = cardX(k), y = cardY(k), cw = cardWidth();
             if (m == opened) Draw.round(c, x - 1, y - 1, cw + 2, 32, 10, Draw.alpha(Config.accent(), 200));
             Draw.round(c, x, y, cw, 30, 9, m.enabled ? 0x38FFFFFF : 0x18FFFFFF);
-            boolean blocked = m.blockedOnFuntime() && Config.onFuntime();
-            String small = blocked ? "на FunTime выключено"
+            String reason = m.blockedReason();
+            boolean blocked = reason != null;
+            String small = blocked ? reason
                     : m.bind != 0 ? "bind: " + Keys.name(m.bind) : null;
             Draw.text(c, Draw.trim(m.title, cw - 40), x + 8, y + (small == null ? 10 : 4), WHITE);
             if (small != null) Draw.text(c, small, x + 8, y + 17, blocked ? 0xFFFF7766 : DIM);
@@ -214,6 +231,49 @@ public class FernoScreen extends Screen {
         }
         c.disableScissor();
         Draw.text(c, "ЛКМ вкл/выкл  •  ПКМ настройки", SIDE + 10, H - 14, DIM);
+    }
+
+    // ───── полосы прокрутки: можно тянуть мышкой или щёлкнуть по дорожке ─────
+
+    /** {x, верх дорожки, высота дорожки, высота ползунка, y ползунка, максимум прокрутки} или null */
+    private int[] bar(int which) {
+        if (which == 2 && opened == null) return null;
+        int max = which == 1 ? maxScroll() : maxPanelScroll();
+        if (max <= 0) return null;
+        int x = which == 1 ? W - 6 : OPT_X + PANEL_W - 6;
+        int from = which == 1 ? 42 : 30;
+        int track = (which == 1 ? H - 20 : OPT_BOTTOM) - from;
+        int thumb = Math.max(22, track * track / (track + max));
+        int value = which == 1 ? scroll : Math.min(panelScroll, max);
+        return new int[]{x, from, track, thumb, from + (track - thumb) * value / max, max};
+    }
+
+    private void drawBar(DrawContext c, int which, double mx, double my) {
+        int[] b = bar(which);
+        if (b == null) return;
+        boolean hot = barDragging == which || barDragging == 0 && inside(mx, my, b[0] - 3, b[1], 10, b[2]);
+        Draw.round(c, b[0], b[1], 4, b[2], 2, 0x30FFFFFF);
+        Draw.round(c, hot ? b[0] - 1 : b[0], b[4], hot ? 6 : 4, b[3], hot ? 3 : 2,
+                hot ? Config.accent() : Draw.alpha(Config.accent(), 190));
+    }
+
+    private boolean clickBar(int which, double mx, double my) {
+        int[] b = bar(which);
+        if (b == null || !inside(mx, my, b[0] - 3, b[1], 10, b[2])) return false;
+        barDragging = which;
+        // взялись за ползунок: держим то же место; щёлкнули мимо: ставим его серединой под мышку
+        barGrab = my >= b[4] && my < b[4] + b[3] ? (int) my - b[4] : b[3] / 2;
+        moveBar(my);
+        return true;
+    }
+
+    private void moveBar(double my) {
+        int[] b = bar(barDragging);
+        if (b == null) return;
+        double part = Math.max(0, Math.min(1, (my - barGrab - b[1]) / Math.max(1, b[2] - b[3])));
+        int value = (int) Math.round(part * b[5]);
+        if (barDragging == 1) scroll = value;
+        else panelScroll = value;
     }
 
     // ───── панель настроек функции ─────
@@ -318,8 +378,8 @@ public class FernoScreen extends Screen {
             Draw.round(c, OPT_X + PANEL_W - 50, H - 34, 19, 18, 7, 0x25FFFFFF);
             Draw.center(c, "×", OPT_X + PANEL_W - 40, H - 30, GRAY);
         }
-        Draw.text(c, binding ? "Esc отмена" : opened == Config.Module.AUTOSWAP
-                ? "Кнопка делает свап" : "Кнопка вкл/выкл", x, H - 13, DIM);
+        Draw.text(c, binding ? "Esc отмена" : opened == Config.Module.AUTOSWAP ? "Кнопка делает свап"
+                : opened == Config.Module.EMOTES ? "Кнопка открывает колесо" : "Кнопка вкл/выкл", x, H - 13, DIM);
     }
 
     private void open(Config.Module m) {
@@ -375,6 +435,10 @@ public class FernoScreen extends Screen {
     private void action(Setting s) {
         if (opened == Config.Module.CROSSHAIR && s.id.equals("draw")) {
             client.setScreen(new CrosshairScreen());
+        } else if (opened == Config.Module.SLOTLOCK) {
+            // выбирают слоты, значит замки нужны
+            opened.enabled = true;
+            client.setScreen(new LockScreen());
         } else if (opened == Config.Module.HAND) {
             for (Setting other : opened.settings) other.value = other.def;
         } else if (opened == Config.Module.TOTEMFX) {
@@ -435,6 +499,14 @@ public class FernoScreen extends Screen {
             }
         }
         InventoryScreen.drawEntity(c, x1, y1, x2, y2, size, 0.0625f, mouseX, mouseY, client.player);
+        // плащ спереди не виден, поэтому показываем его отдельной картинкой
+        if (Config.Module.CAPE.enabled) {
+            int cw = Math.round(30 * scale), ch = Math.round(48 * scale);
+            int px = x2 - cw - Math.round(6 * scale), py = y1 + Math.round(6 * scale);
+            Draw.round(c, px - 2, py - 2, cw + 4, ch + 4, 4, Config.accent());
+            Draw.image(c, "textures/gui/cape_" + Cape.FILES[Config.Module.CAPE.value("style")] + ".png",
+                    px, py, cw, ch);
+        }
         Draw.center(c, Config.Module.PATRIK.enabled ? "Patrik бегает за тобой" : "Предпросмотр", cx, y2 - 13, GRAY);
     }
 
@@ -458,8 +530,8 @@ public class FernoScreen extends Screen {
                 (100 - Config.menuOpacity) / 70f, 76);
 
         button(c, x, row(110), 297, "Своё главное меню: " + (Config.customMenu ? "вкл" : "выкл"));
-        Draw.text(c, "HUD: открой чат (T) и тяни мышкой", x, row(138), GRAY);
-        button(c, x, row(154), 297, "Сбросить позиции HUD");
+        Draw.text(c, "HUD: открой чат (T), тяни элемент или уголок", x, row(138), GRAY);
+        button(c, x, row(154), 297, "Сбросить позиции и размеры HUD");
         Draw.text(c, "Настройки функций: ПКМ по функции", x, row(178), DIM);
         c.disableScissor();
 
@@ -559,6 +631,7 @@ public class FernoScreen extends Screen {
                 return true;
             }
         }
+        if (!rightButton && (clickBar(1, mx, my) || clickBar(2, mx, my))) return true;
         if (opened != null && inside(mx, my, OPT_X, 0, PANEL_W, H)) {
             if (!rightButton) clickOptions(mx, my);
             return true;
@@ -627,7 +700,10 @@ public class FernoScreen extends Screen {
         if (inside(mx, my, x, row(110), 297, 18)) {
             Config.customMenu = !Config.customMenu;
         } else if (inside(mx, my, x, row(154), 297, 18)) {
-            for (Config.Element e : Config.Element.values()) e.x = e.y = -1;
+            for (Config.Element e : Config.Element.values()) {
+                e.x = e.y = -1;
+                e.scale = 1;
+            }
         } else {
             return;
         }
@@ -663,7 +739,7 @@ public class FernoScreen extends Screen {
                 if (pendingBind != 0) {
                     opened.bind = pendingBind;
                     // у Auto swap кнопка делает свап, поэтому функцию сразу включаем
-                    if (opened == Config.Module.AUTOSWAP) opened.enabled = true;
+                    if (opened == Config.Module.AUTOSWAP || opened == Config.Module.EMOTES) opened.enabled = true;
                     Features.ignoreHeld(opened);
                     Config.save();
                 }

@@ -77,11 +77,14 @@ public final class Features {
         grass(mc);
         hitColor(mc);
         Glint.tick(mc);
+        Extras.tick(mc);
+        JumpCircles.tick(mc);
         if (mc.player == null || mc.world == null) {
             bot = null;
             pet = null;
             attacked.clear();
             Effects.clear();
+            Emotes.stop();
             lastTarget = null;
             return;
         }
@@ -96,6 +99,8 @@ public final class Features {
         fire(mc);
         Effects.tick(mc);
         Knives.tick(mc);
+        Emotes.tick(mc);
+        Falls.tick(mc);
     }
 
     private static void binds(MinecraftClient mc) {
@@ -107,6 +112,8 @@ public final class Features {
             if (!down || was || mc.currentScreen != null || mc.player == null) continue;
             if (m == Config.Module.AUTOSWAP) {
                 swap(mc);
+            } else if (m == Config.Module.EMOTES) {
+                if (m.enabled) mc.setScreen(new EmoteWheel());
             } else {
                 m.enabled = !m.enabled;
                 Config.save();

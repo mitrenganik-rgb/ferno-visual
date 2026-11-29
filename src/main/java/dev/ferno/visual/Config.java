@@ -101,10 +101,26 @@ public final class Config {
                 choice("color", "Цвет", 0, "Клиента", "Красный", "Белый", "Голубой", "Зелёный", "Розовый",
                         "Жёлтый", "Радуга")),
 
+        ARMORCOLOR("Armor color", Tab.VISUAL, false, "Цвет брони на тебе. Видишь только ты",
+                choice("color", "Цвет", 0, "Клиента", "Красный", "Белый", "Чёрный", "Голубой", "Зелёный", "Розовый",
+                        "Жёлтый", "Радуга")),
+        JUMPCIRCLE("Jump circles", Tab.VISUAL, false, "Круг под ногами, когда прыгаешь",
+                choice("style", "Вид", 1, "Круг", "Лотос", "Иней"),
+                choice("color", "Цвет", 0, TINTS),
+                slider("size", "Размер", 100, 60, 180, "%")),
+        WEATHER("Weather", Tab.VISUAL, false, "Своя погода на твоём экране. На сервере она не меняется",
+                choice("type", "Погода", 3, "Ясно", "Дождь", "Гроза", "Снег")),
+        SEEINVIS("See invisible", Tab.VISUAL, false, "Невидимые видны полупрозрачными. Только в одиночной игре"),
+
         // HUD
-        WATERMARK("Watermark", Tab.HUD, true, "Плашка с логотипом",
-                toggle("nick", "Показывать ник", true),
-                toggle("fps", "Показывать FPS", false)),
+        WATERMARK("Watermark", Tab.HUD, true, "Плашка: логотип, ник, пинг и FPS",
+                toggle("nick", "Ник и лицо", true),
+                toggle("ping", "Пинг", true),
+                toggle("showfps", "FPS", true)),
+        TNT("TNT Timer", Tab.HUD, false, "Сколько осталось до взрыва ближайшего TNT, который ты видишь"),
+        USEPROGRESS("Use Progress", Tab.HUD, false, "Круг: сколько ещё есть яблоко или натягивать лук"),
+        HOTKEYS("HotKeys", Tab.HUD, false, "Список функций, у которых есть bind"),
+        TARGETHUD("Target HUD", Tab.HUD, false, "Лицо, ник и здоровье того, кого ты бьёшь. На FunTime выключен"),
         INFO("FPS и CPS", Tab.HUD, true, "Счётчики кадров и кликов"),
         KEYS("Клавиши", Tab.HUD, true, "WASD и кнопки мыши"),
         LIST("Список функций", Tab.HUD, true, "Что сейчас включено"),
@@ -115,17 +131,50 @@ public final class Config {
         TOTEMS("Totem bar", Tab.HUD, false, "Сколько тотемов в инвентаре",
                 toggle("zero", "Показывать, когда 0", true)),
         COOLDOWNS("Cooldowns HUD", Tab.HUD, false, "Перезарядка предметов из твоего инвентаря"),
-        PLAYERNEAR("Player near", Tab.HUD, false, "Список игроков рядом, которых ты видишь",
-                slider("range", "Дальность", 40, 10, 64, " бл.")),
+        PLAYERNEAR("Player near", Tab.HUD, false, "Игроки рядом и стрелка, где они. На FunTime выключен",
+                slider("range", "Дальность", 40, 10, 64, " бл."),
+                toggle("walls", "Видеть через стены", true)),
 
         // Movement
         AUTOSPRINT("AutoSprint", Tab.MOVEMENT, false, "Сам включает бег вперёд"),
+        SHIFTTAP("Shift tap", Tab.MOVEMENT, false, "После крита на миг приседает. Только в одиночной игре",
+                slider("ticks", "Сидеть, тиков", 2, 1, 6, "")),
 
         // Utilities
         AUTOSWAP("Auto swap", Tab.UTILITIES, false, "Кнопка из bind меняет тотем и сферу в левой руке"),
         FAKEPLAYER("Fake Player", Tab.UTILITIES, false, "Тренировочный бот. Только в одиночной игре",
                 toggle("armor", "Копировать твою броню", true),
                 action("move", "Переставить ко мне")),
+        SCROLLER("Item scroller", Tab.UTILITIES, false, "Быстро перекладывает предметы. На FunTime выключен",
+                toggle("wheel", "Shift + колесо мыши", true),
+                toggle("drag", "Shift + провести ЛКМ", true)),
+        SLOTLOCK("Lock slot", Tab.UTILITIES, false, "Из закрытого слота нельзя выкинуть вещь. Быстро: наведи в инвентаре и нажми клавишу",
+                action("choose", "Выбрать слоты"),
+                key("key", "Клавиша замка", 76),
+                choice("when", "Когда работает", 0, "Всегда", "Только в бою")),
+        MACE("Mace Helper", Tab.UTILITIES, false, "Булава полностью готова: слот горит зелёным",
+                toggle("text", "Надпись у прицела", true)),
+        PICKUP("Pickup Logger", Tab.UTILITIES, false, "Пишет, что ты подобрал, и на 5 секунд подсвечивает слот",
+                toggle("chat", "Писать в чат (видишь только ты)", true)),
+        FALL("Fall Damage", Tab.UTILITIES, false, "Круг там, куда падаешь: зелёный цел, оранжевый урон, красный смерть",
+                toggle("circle", "Круг на земле", true),
+                toggle("panel", "Панель на экране", true)),
+        AUTOLEAVE("Auto leave", Tab.UTILITIES, false,
+                "Выходит с сервера, когда вне боя опасно. Во время боя не выходит. На FunTime выключен",
+                toggle("lowhp", "Если мало здоровья", true),
+                slider("hearts", "При сердцах", 3, 1, 10, ""),
+                toggle("stranger", "Если рядом не друг", false),
+                slider("range", "Дальность", 16, 4, 48, " бл.")),
+        EMOTES("Emotes", Tab.UTILITIES, false,
+                "Нажми + внизу, выбери клавишу и Enter: она открывает колесо танцев. Видишь танцы только ты",
+                toggle("camera", "Вид спереди", true),
+                toggle("notes", "Ноты вокруг", true),
+                slider("speed", "Скорость", 100, 50, 160, "%"),
+                slider("time", "Время (0 = пока стоишь)", 0, 0, 30, " с")),
+        AUCHELPER("Auc Helper", Tab.UTILITIES, false, "Отмечает дешёвые лоты на странице аукциона. На FunTime выключен",
+                choice("compare", "Сравнивать цену", 0, "За 1 штуку", "За весь лот"),
+                toggle("top", "Отмечать 3 места", true),
+                toggle("titles", "Только в окне аукциона", true)),
         SHULKER("Shulker preview", Tab.UTILITIES, false, "Наведи мышку на шалкер и увидишь, что внутри"),
         FTHELPER("FT Helper", Tab.UTILITIES, false, "Подсказки по предметам FunTime. Сам ничего не нажимает",
                 toggle("ring", "Круг радиуса", true),
@@ -142,6 +191,9 @@ public final class Config {
                 choice("style", "Вид", 0, "Огненные", "Ангел", "Дракон"),
                 choice("color", "Цвет", 0, TINTS),
                 slider("size", "Размер", 100, 60, 160, "%")),
+        CAPE("Плащ FERNO", Tab.COSMETIC, false, "Плащ с нашим логотипом. Видишь только ты (F5)",
+                choice("style", "Вид", 0, "Тёмный", "Огненный", "Светлый"),
+                toggle("elytra", "И на элитрах", true)),
         PATRIK("Patrik", Tab.COSMETIC, false, "Заяц-питомец. Виден только тебе",
                 toggle("name", "Имя над головой", true));
 
@@ -179,12 +231,25 @@ public final class Config {
         /** Эти функции есть в списке запретов FunTime, поэтому там они не работают */
         public boolean blockedOnFuntime() {
             return this == AUTOSWAP || this == COOLDOWNS || this == TARGETESP || this == XRAY
-                    || this == PLAYERNEAR || this == SHULKER;
+                    || this == PLAYERNEAR || this == SHULKER || this == AUCHELPER || this == SCROLLER
+                    || this == AUTOLEAVE || this == USEPROGRESS || this == TARGETHUD;
+        }
+
+        /** Это было бы читом против других игроков, поэтому работает только в твоём одиночном мире */
+        public boolean singleplayerOnly() {
+            return this == SEEINVIS || this == SHIFTTAP;
+        }
+
+        /** Почему функция сейчас не работает, или null */
+        public String blockedReason() {
+            if (blockedOnFuntime() && onFuntime()) return "на FunTime выключено";
+            if (singleplayerOnly() && onServer()) return "только одиночная игра";
+            return null;
         }
 
         /** Включена и разрешена там, где ты сейчас играешь */
         public boolean active() {
-            return enabled && !(blockedOnFuntime() && onFuntime());
+            return enabled && blockedReason() == null;
         }
     }
 
@@ -201,10 +266,13 @@ public final class Config {
 
     /** Перетаскиваемые части HUD. Позиция хранится долей экрана; -1 значит место по умолчанию */
     public enum Element {
-        WATERMARK, INFO, LIST, KEYS, CLOCK, ARMOR, TOTEMS, COOLDOWNS, HEALING, FTHELPER, PLAYERNEAR;
+        WATERMARK, INFO, LIST, KEYS, CLOCK, ARMOR, TOTEMS, COOLDOWNS, HEALING, FTHELPER, PLAYERNEAR,
+        TNT, USEPROGRESS, FALL, HOTKEYS, TARGET;
 
         public float x = -1;
         public float y = -1;
+        /** Размер элемента: 1 значит обычный */
+        public float scale = 1;
     }
 
     public static final int[] COLORS = {
@@ -218,6 +286,9 @@ public final class Config {
     public static boolean customMenu = true;
     /** Нарисованный прицел: 15x15 клеток, 1 значит закрашено */
     public static final boolean[] crosshair = new boolean[15 * 15];
+
+    /** Слоты с замком: бит с номером слота */
+    public static long lockedSlots;
 
     /** Настройки графики до включения оптимизации, чтобы вернуть их обратно */
     public static String savedVideo = "";
@@ -242,6 +313,11 @@ public final class Config {
     public static int tint(int index) {
         int[] fixed = {0, 0xFFFF1A1A, 0xFFFFFFFF, 0xFF101014, 0xFF38D5FF, 0xFF4ADE80, 0xFFFF5FB0, 0xFFFFD23D};
         return index <= 0 || index >= fixed.length ? accent() : fixed[index];
+    }
+
+    private static boolean onServer() {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        return mc != null && mc.world != null && !mc.isInSingleplayer();
     }
 
     public static boolean onFuntime() {
@@ -297,6 +373,7 @@ public final class Config {
         for (Element e : Element.values()) {
             e.x = fraction(p, "hud." + e.name() + ".x");
             e.y = fraction(p, "hud." + e.name() + ".y");
+            e.scale = number(p, "hud." + e.name() + ".scale", 100, 50, 250) / 100f;
         }
         color = number(p, "color", 0, 0, COLORS.length - 1);
         // В версии 1.0.0 было 5 цветов в другом порядке
@@ -313,6 +390,11 @@ public final class Config {
             for (int i = 0; i < crosshair.length; i++) crosshair[i] = cells.charAt(i) == '1';
         }
         savedVideo = p.getProperty("savedVideo", "");
+        try {
+            lockedSlots = Long.parseLong(p.getProperty("lockedSlots", "0"));
+        } catch (NumberFormatException e) {
+            lockedSlots = 0;
+        }
     }
 
     public static void save() {
@@ -325,6 +407,7 @@ public final class Config {
         for (Element e : Element.values()) {
             p.setProperty("hud." + e.name() + ".x", String.valueOf(e.x));
             p.setProperty("hud." + e.name() + ".y", String.valueOf(e.y));
+            p.setProperty("hud." + e.name() + ".scale", String.valueOf(Math.round(e.scale * 100)));
         }
         p.setProperty("color", String.valueOf(color));
         p.setProperty("menuScale", String.valueOf(menuScale));
@@ -335,6 +418,7 @@ public final class Config {
         for (boolean b : crosshair) cells.append(b ? '1' : '0');
         p.setProperty("crosshair", cells.toString());
         p.setProperty("savedVideo", savedVideo);
+        p.setProperty("lockedSlots", String.valueOf(lockedSlots));
         try (OutputStream out = Files.newOutputStream(file())) {
             p.store(out, "FERNO VISUAL");
         } catch (IOException e) {

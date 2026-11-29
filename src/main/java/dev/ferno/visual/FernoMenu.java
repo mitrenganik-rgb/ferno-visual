@@ -8,6 +8,7 @@ import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.text.Text;
 import java.nio.file.Path;
 
@@ -21,6 +22,11 @@ public class FernoMenu extends Screen {
     private static final int WHITE = 0xFFFFFFFF, GRAY = 0xFFB9BCC4;
 
     private boolean palette;
+
+    // интро показывается один раз за запуск игры
+    private static final long INTRO = 2800, FADE = 600;
+    private static long introStart;
+    private static boolean introDone;
 
     public FernoMenu() {
         super(Text.literal("FERNO VISUAL"));
@@ -70,8 +76,93 @@ public class FernoMenu extends Screen {
                 (width - w) / 2, (height - h) / 2, w, h);
     }
 
+    private boolean introBlocks() {
+        return !introDone && (introStart == 0 || System.currentTimeMillis() - introStart < INTRO);
+    }
+
+    /** Пропустить интро: сразу переходим к плавному исчезновению */
+    private void skipIntro() {
+        introStart = System.currentTimeMillis() - INTRO;
+    }
+
+    private static float smooth(float x) {
+        x = Math.max(0, Math.min(1, x));
+        return 1 - (1 - x) * (1 - x) * (1 - x);
+    }
+
+    private static void fadeText(DrawContext c, String text, int x, int y, int color, float alpha) {
+        int a = Math.round(255 * Math.max(0, Math.min(1, alpha)));
+        if (a > 8) Draw.center(c, text, x, y, Draw.alpha(color, a));
+    }
+
+    /** time: миллисекунды от начала; solid: 1 интро полностью закрывает меню, 0 исчезло */
+    private void intro(DrawContext c, long time, float solid) {
+        int accent = Config.accent();
+        int cx = width / 2, cy = height / 2 - 14;
+        c.fill(0, 0, width, height, Draw.alpha(0x090A0E, Math.round(255 * solid)));
+
+        // мягкое свечение за логотипом
+        float glow = smooth(time / 900f) * (0.85f + 0.15f * (float) Math.sin(time / 260.0));
+        for (int k = 5; k >= 1; k--) {
+            int d = 56 + k * 26;
+            Draw.circle(c, cx - d / 2, cy - d / 2, d, Draw.alpha(accent, Math.round(11 * glow * solid)));
+        }
+        // искры летят вверх
+        for (int k = 0; k < 26; k++) {
+            float life = (time / 1700f + k * 0.137f) % 1f;
+            int x = cx + Math.round((float) Math.sin(k * 12.9) * (40 + k * 5));
+            int y = cy + 80 - Math.round(life * 150);
+            int a = Math.round(170 * (float) Math.sin(Math.PI * life) * solid * glow);
+            Draw.circle(c, x, y, 2 + k % 2, Draw.alpha(accent, a));
+        }
+
+        float in = smooth(time / 700f);
+        int size = Math.round(40 + 36 * in);
+        Draw.image(c, "textures/logo.png", cx - size / 2, cy - size / 2, size, size,
+                Draw.alpha(0xFFFFFF, Math.round(255 * in * solid)));
+
+        // название появляется по буквам
+        String title = "FERNO VISUAL";
+        int letters = Math.max(0, Math.min(title.length(), (int) ((time - 500) / 65)));
+        c.getMatrices().pushMatrix();
+        c.getMatrices().translate((float) cx, cy + 48f);
+        c.getMatrices().scale(1.6f, 1.6f);
+        fadeText(c, title.substring(0, letters), 0, 0, 0xFFFFFF, solid);
+        c.getMatrices().popMatrix();
+
+        float load = Math.max(0, Math.min(1, (time - 300f) / (INTRO - 500)));
+        load = load * load * (3 - 2 * load);
+        int bw = 150, by = cy + 74;
+        Draw.round(c, cx - bw / 2, by, bw, 4, 2, Draw.alpha(0xFFFFFF, Math.round(35 * solid)));
+        if (load > 0.03f) {
+            Draw.round(c, cx - bw / 2, by, Math.round(bw * load), 4, 2, Draw.alpha(accent, Math.round(255 * solid)));
+        }
+        fadeText(c, load >= 1 ? "Готово!" : "Загрузка " + Math.round(load * 100) + "%", cx, by + 10, 0xB9BCC4,
+                solid * in);
+    }
+
     @Override
     public void render(DrawContext c, int mouseX, int mouseY, float delta) {
+        // пока игра показывает свою загрузку, интро не начинаем
+        if (!introDone && introStart == 0 && client.getOverlay() == null) introStart = System.currentTimeMillis();
+        long time = introStart == 0 ? 0 : System.currentTimeMillis() - introStart;
+        if (!introDone && time < INTRO) {
+            intro(c, time, 1f);
+            return;
+        }
+        menu(c, mouseX, mouseY);
+        if (!introDone) {
+            float left = 1 - (time - INTRO) / (float) FADE;
+            if (left <= 0) {
+                introDone = true;
+            } else {
+                c.createNewRootLayer();
+                intro(c, time, left);
+            }
+        }
+    }
+
+    private void menu(DrawContext c, int mouseX, int mouseY) {
         wallpaper(c);
         int y = top();
         Draw.logo(c, width / 2 - 30, y, 60);
@@ -125,7 +216,20 @@ public class FernoMenu extends Screen {
     }
 
     @Override
+    public boolean keyPressed(KeyInput input) {
+        if (introBlocks()) {
+            skipIntro();
+            return true;
+        }
+        return super.keyPressed(input);
+    }
+
+    @Override
     public boolean mouseClicked(Click click, boolean doubled) {
+        if (introBlocks()) {
+            skipIntro();
+            return true;
+        }
         if (click.button() != 0) return super.mouseClicked(click, doubled);
         double mx = click.x(), my = click.y();
         if (inside(mx, my, new int[]{width - 32, 8, 24, 24})) {
