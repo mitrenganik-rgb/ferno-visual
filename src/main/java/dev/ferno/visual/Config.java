@@ -116,6 +116,11 @@ public final class Config {
                 toggle("ground", "Снег на земле", true)),
         SEEINVIS("See invisible", Tab.VISUAL, false, "Невидимые видны полупрозрачными. Только в одиночной игре"),
 
+        // Combat
+        TRIGGERBOT("TriggerBot", Tab.COMBAT, false, "Автоматическая атака игрока под прицелом",
+                slider("delay", "Задержка", 2, 0, 20, " тиков"),
+                toggle("players", "Только игроки", true)),
+
         // HUD
         WATERMARK("Watermark", Tab.HUD, true, "Плашка: логотип, ник, пинг и FPS",
                 toggle("nick", "Ник и лицо", true),
@@ -283,7 +288,7 @@ public final class Config {
     }
 
     public enum Tab {
-        VISUAL("Visual"), HUD("HUD"), MOVEMENT("Movement"), UTILITIES("Utilities"),
+        VISUAL("Visual"), COMBAT("Combat"), HUD("HUD"), MOVEMENT("Movement"), UTILITIES("Utilities"),
         COSMETIC("Cosmetic"), SETTINGS("Настройки");
 
         public final String title;

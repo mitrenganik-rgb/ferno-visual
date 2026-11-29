@@ -16,12 +16,16 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 public class FernoClient implements ClientModInitializer {
     private static KeyBinding menuKey;
+    private int triggerBotTicks;
 
     @Override
     public void onInitializeClient() {
@@ -82,6 +86,29 @@ public class FernoClient implements ClientModInitializer {
         Optimizer.tick(client);
         autoSprint(client);
         Features.tick(client);
+        triggerBot(client);
+    }
+
+    /** TriggerBot: атакует игрока, если он находится прямо под прицелом. */
+    private void triggerBot(MinecraftClient client) {
+        Config.Module module = Config.Module.TRIGGERBOT;
+        if (!module.active() || client.player == null || client.world == null || client.currentScreen != null) {
+            triggerBotTicks = 0;
+            return;
+        }
+        if (!(client.crosshairTarget instanceof EntityHitResult hit)
+                || !(hit.getEntity() instanceof LivingEntity target)
+                || target == client.player || !target.isAlive() || client.player.isSpectator()
+                || module.flag("players") && !(target instanceof PlayerEntity)) {
+            triggerBotTicks = 0;
+            return;
+        }
+        triggerBotTicks++;
+        if (triggerBotTicks >= module.value("delay")
+                && client.player.getAttackCooldownProgress(0.5f) >= 1.0f) {
+            client.doAttack();
+            triggerBotTicks = 0;
+        }
     }
 
     /** Включает бег, когда идёшь вперёд. Те же условия, что и у обычного бега */
