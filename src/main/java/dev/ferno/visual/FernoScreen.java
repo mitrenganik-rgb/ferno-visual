@@ -19,11 +19,14 @@ import java.util.Locale;
 public class FernoScreen extends Screen {
     private static final int W = 430, H = 270, SIDE = 112;
     private static final int WHITE = 0xFFFFFFFF, GRAY = 0xFFAAADB5, DIM = 0xFF8C8F98;
-    private static final int SETTINGS_HEIGHT = 190;
+    private static final int SETTINGS_HEIGHT = 242;
     private static final int PANEL_W = 164, PANEL_GAP = 6;
     private static Config.Tab tab = Config.Tab.VISUAL;
 
     private String search = "";
+    private final ConfigTab configs = new ConfigTab();
+    /** Когда меню открыли: первые доли секунды оно плавно выезжает */
+    private final long born = System.currentTimeMillis();
     private boolean searchFocused;
     private int scroll;
     private float scale = 1;
@@ -90,6 +93,10 @@ public class FernoScreen extends Screen {
         return tab == Config.Tab.SETTINGS && search.isEmpty();
     }
 
+    private boolean configOpen() {
+        return tab == Config.Tab.CONFIG && search.isEmpty();
+    }
+
     private boolean cosmeticOpen() {
         return tab == Config.Tab.COSMETIC && search.isEmpty();
     }
@@ -112,6 +119,7 @@ public class FernoScreen extends Screen {
 
     private int maxScroll() {
         if (settingsOpen()) return Math.max(0, SETTINGS_HEIGHT - (H - 58));
+        if (configOpen()) return Math.max(0, configs.height() - (H - 52));
         return Math.max(0, (visible().size() + columns() - 1) / columns() * 36 - (H - 48));
     }
 
@@ -154,9 +162,12 @@ public class FernoScreen extends Screen {
             }
         }
 
+        float left0 = Math.max(0, 1 - (System.currentTimeMillis() - born) / 240f);
+        float away = left0 * left0 * left0;
+        float zoom = scale * (1 - 0.1f * away);
         c.getMatrices().pushMatrix();
-        c.getMatrices().translate((float) left, (float) top);
-        c.getMatrices().scale(scale, scale);
+        c.getMatrices().translate(left + W * (scale - zoom) / 2, top + H * (scale - zoom) / 2 + 14 * away);
+        c.getMatrices().scale(zoom, zoom);
 
         ModelsButton.render(c, W / 2, localX(mouseX), localY(mouseY), false);
         Draw.round(c, 0, 0, W, H, 14, panel(0));
@@ -198,6 +209,10 @@ public class FernoScreen extends Screen {
 
         if (settingsOpen()) {
             renderSettings(c);
+        } else if (configOpen()) {
+            c.enableScissor(SIDE + 1, 39, W, H - 8);
+            configs.render(c, SIDE + 10, 44 - scroll);
+            c.disableScissor();
         } else {
             renderModules(c);
         }
@@ -537,7 +552,9 @@ public class FernoScreen extends Screen {
         button(c, x, row(110), 297, "Своё главное меню: " + (Config.customMenu ? "вкл" : "выкл"));
         Draw.text(c, "HUD: открой чат (T), тяни элемент или уголок", x, row(138), GRAY);
         button(c, x, row(154), 297, "Сбросить позиции и размеры HUD");
-        Draw.text(c, "Настройки функций: ПКМ по функции", x, row(178), DIM);
+        button(c, x, row(180), 297, "Звуки включения функций: " + (Config.sounds ? "вкл" : "выкл"));
+        drawSlider(c, 2, "Громкость звуков: " + Config.soundVolume + "%", (Config.soundVolume - 10) / 90f, 204);
+        Draw.text(c, "Настройки функций: ПКМ по функции", x, row(230), DIM);
         c.disableScissor();
 
         Draw.text(c, "FERNO VISUAL v" + version() + "  •  Minecraft 1.21.11", x, H - 15, DIM);
@@ -561,6 +578,7 @@ public class FernoScreen extends Screen {
         double v = Math.max(0, Math.min(1, (mx - SIDE - 10) / 297.0));
         if (slider == 0) pendingScale = 70 + (int) Math.round(v * 60);
         if (slider == 1) Config.menuOpacity = 100 - (int) Math.round(v * 70);
+        if (slider == 2) Config.soundVolume = 10 + (int) Math.round(v * 90);
     }
 
     private void avatar(DrawContext c, int x, int y, int size) {
@@ -667,6 +685,12 @@ public class FernoScreen extends Screen {
                 }
             }
         }
+        if (configOpen()) {
+            if (!rightButton && inside(mx, my, SIDE, 39, W - SIDE, H - 47)) {
+                configs.click(client, mx, my, SIDE + 10, 44 - scroll);
+            }
+            return true;
+        }
         if (settingsOpen()) {
             if (!rightButton && inside(mx, my, SIDE, 39, W - SIDE, H - 59)) clickSettings(mx, my);
             return true;
@@ -698,7 +722,7 @@ public class FernoScreen extends Screen {
                 return;
             }
         }
-        int[] sliders = {46, 76};
+        int[] sliders = {46, 76, 204};
         for (int k = 0; k < sliders.length; k++) {
             if (inside(mx, my, x - 6, row(sliders[k] + 10), 309, 16)) {
                 slider = k;
@@ -708,6 +732,9 @@ public class FernoScreen extends Screen {
         }
         if (inside(mx, my, x, row(110), 297, 18)) {
             Config.customMenu = !Config.customMenu;
+        } else if (inside(mx, my, x, row(180), 297, 18)) {
+            Config.sounds = !Config.sounds;
+            Sounds.play(client, true);
         } else if (inside(mx, my, x, row(154), 297, 18)) {
             for (Config.Element e : Config.Element.values()) {
                 e.x = e.y = -1;
@@ -732,6 +759,10 @@ public class FernoScreen extends Screen {
     @Override
     public boolean charTyped(CharInput input) {
         int code = input.codepoint();
+        if (configOpen() && configs.typing && code >= 32 && code != 127 && configs.name.length() < 20) {
+            configs.name += Character.toString(code);
+            return true;
+        }
         if (searchFocused && code >= 32 && code != 127 && search.length() < 24) {
             search += Character.toString(code);
             scroll = 0;
@@ -768,6 +799,14 @@ public class FernoScreen extends Screen {
         }
         if (input.key() == GLFW.GLFW_KEY_RIGHT_SHIFT) {
             close();
+            return true;
+        }
+        if (configOpen() && configs.typing) {
+            if (input.key() == GLFW.GLFW_KEY_BACKSPACE && !configs.name.isEmpty()) {
+                configs.name = configs.name.substring(0, configs.name.offsetByCodePoints(configs.name.length(), -1));
+            } else if (input.key() == GLFW.GLFW_KEY_ESCAPE || input.key() == GLFW.GLFW_KEY_ENTER) {
+                configs.typing = false;
+            }
             return true;
         }
         if (searchFocused) {

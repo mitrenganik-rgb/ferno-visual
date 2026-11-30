@@ -109,7 +109,7 @@ public final class Hud {
         }
 
         if (Config.Module.KEYS.active()) {
-            int[] p = place(c, Config.Element.KEYS, 64, 64, 6, height / 2 - 20);
+            int[] p = place(c, Config.Element.KEYS, 64, 82, 6, height / 2 - 20);
             int x = p[0], y = p[1];
             key(c, "W", mc.options.forwardKey, x + 22, y, 20);
             key(c, "A", mc.options.leftKey, x, y + 22, 20);
@@ -117,6 +117,10 @@ public final class Hud {
             key(c, "D", mc.options.rightKey, x + 44, y + 22, 20);
             key(c, "ЛКМ", mc.options.attackKey, x, y + 44, 31);
             key(c, "ПКМ", mc.options.useKey, x + 33, y + 44, 31);
+            // пробел: длинная клавиша с чёрточкой
+            boolean jump = mc.options.jumpKey.isPressed();
+            Draw.round(c, x, y + 66, 64, 16, 4, jump ? Config.accent() : BG);
+            Draw.round(c, x + 18, y + 73, 28, 2, 1, WHITE);
         }
 
         if (Config.Module.CLOCK.active()) {

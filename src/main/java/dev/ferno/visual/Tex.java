@@ -156,4 +156,59 @@ public final class Tex {
     public static void reloadUser(java.nio.file.Path file) {
         cache.remove("user" + file);
     }
+
+    /**
+     * Значок мира как карточка w на h с круглыми углами: середина картинки растягивается плавно.
+     * null, если у мира нет значка
+     */
+    public static Sprite card(java.nio.file.Path file, int w, int h, int r) {
+        if (file == null) return null;
+        String key = "card" + file;
+        if (cache.containsKey(key)) return cache.get(key);
+        Sprite s = null;
+        if (java.nio.file.Files.exists(file)) {
+            try (InputStream in = java.nio.file.Files.newInputStream(file)) {
+                int[][] src = pixels(NativeImage.read(in));
+                NativeImage out = new NativeImage(w, h, false);
+                int sw = src[0].length, sh = src.length;
+                // квадратный значок обрезаем сверху и снизу под форму карточки
+                double cut = sh - sw * h / (double) w;
+                for (int y = 0; y < h; y++) {
+                    for (int x = 0; x < w; x++) {
+                        double u = (x + 0.5) * sw / w - 0.5, v = cut / 2 + (y + 0.5) * (sh - cut) / h - 0.5;
+                        out.setColorArgb(x, y, (corner(x, y, w, h, r) << 24) | (smooth(src, u, v) & 0xFFFFFF));
+                    }
+                }
+                s = register(out, w, h);
+            } catch (Exception e) {
+                System.err.println("[FERNO] Не открылся значок мира: " + e.getMessage());
+            }
+        }
+        cache.put(key, s);
+        return s;
+    }
+
+    private static int corner(int x, int y, int w, int h, int r) {
+        double dx = Math.max(0, Math.max(r - (x + 0.5), (x + 0.5) - (w - r)));
+        double dy = Math.max(0, Math.max(r - (y + 0.5), (y + 0.5) - (h - r)));
+        return (int) Math.round(255 * Math.max(0, Math.min(1, r - Math.hypot(dx, dy) + 0.5)));
+    }
+
+    private static int smooth(int[][] src, double u, double v) {
+        int sw = src[0].length, sh = src.length;
+        int x0 = (int) Math.floor(u), y0 = (int) Math.floor(v);
+        double fx = u - x0, fy = v - y0;
+        int result = 0;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            double sum = 0;
+            for (int j = 0; j < 2; j++) {
+                for (int i = 0; i < 2; i++) {
+                    int c = src[Math.max(0, Math.min(sh - 1, y0 + j))][Math.max(0, Math.min(sw - 1, x0 + i))];
+                    sum += (c >> shift & 255) * (i == 0 ? 1 - fx : fx) * (j == 0 ? 1 - fy : fy);
+                }
+            }
+            result |= (int) Math.round(sum) << shift;
+        }
+        return result;
+    }
 }

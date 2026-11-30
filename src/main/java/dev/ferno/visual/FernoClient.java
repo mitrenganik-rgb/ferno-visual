@@ -12,20 +12,19 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.gui.screen.ChatScreen;
 import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.hit.EntityHitResult;
+import net.minecraft.client.util.InputUtil;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 public class FernoClient implements ClientModInitializer {
     private static KeyBinding menuKey;
-    private int triggerBotTicks;
 
     @Override
     public void onInitializeClient() {
@@ -55,6 +54,7 @@ public class FernoClient implements ClientModInitializer {
                 InventoryTools.render(current, context);
                 Shulker.render(current, context, mouseX, mouseY);
             });
+            if (screen instanceof ChatScreen chat) ChatHelp.attach(chat);
             if (screen instanceof HandledScreen<?>) {
                 ScreenKeyboardEvents.allowKeyPress(screen)
                         .register((current, input) -> !InventoryTools.key(current, input));
@@ -63,11 +63,22 @@ public class FernoClient implements ClientModInitializer {
             }
         });
 
+        // и правый клик по боту на сервер не отправляем
+        UseEntityCallback.EVENT.register((player, world, hand, entity, hit) ->
+                world.isClient() && Features.isBot(entity) ? ActionResult.FAIL : ActionResult.PASS);
+
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
             if (world.isClient() && !player.isSpectator()) {
+                // друга не бьём: удар отменяется ещё до отправки на сервер
+                if (Config.Module.NOFRIENDHIT.active() && entity instanceof PlayerEntity friend
+                        && Friends.is(friend.getName().getString())) {
+                    return ActionResult.FAIL;
+                }
                 Features.onAttack(entity);
+                // удар по боту засчитываем только у себя: FAIL значит, что на сервер ничего не уйдёт
+                if (Features.isBot(entity)) return ActionResult.FAIL;
                 Extras.onAttack(entity);
             }
             return ActionResult.PASS;
@@ -83,32 +94,10 @@ public class FernoClient implements ClientModInitializer {
                 && client.currentScreen.getClass() == TitleScreen.class) {
             client.setScreen(new FernoMenu());
         }
+        Sounds.tick(client);
         Optimizer.tick(client);
         autoSprint(client);
         Features.tick(client);
-        triggerBot(client);
-    }
-
-    /** TriggerBot: атакует игрока, если он находится прямо под прицелом. */
-    private void triggerBot(MinecraftClient client) {
-        Config.Module module = Config.Module.TRIGGERBOT;
-        if (!module.active() || client.player == null || client.world == null || client.currentScreen != null) {
-            triggerBotTicks = 0;
-            return;
-        }
-        if (!(client.crosshairTarget instanceof EntityHitResult hit)
-                || !(hit.getEntity() instanceof LivingEntity target)
-                || target == client.player || !target.isAlive() || client.player.isSpectator()
-                || module.flag("players") && !(target instanceof PlayerEntity)) {
-            triggerBotTicks = 0;
-            return;
-        }
-        triggerBotTicks++;
-        if (triggerBotTicks >= module.value("delay")
-                && client.player.getAttackCooldownProgress(0.5f) >= 1.0f) {
-            client.doAttack();
-            triggerBotTicks = 0;
-        }
     }
 
     /** Включает бег, когда идёшь вперёд. Те же условия, что и у обычного бега */

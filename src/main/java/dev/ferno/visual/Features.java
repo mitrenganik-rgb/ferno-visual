@@ -55,6 +55,25 @@ public final class Features {
     public static boolean freeLook;
     public static float lookYaw, lookPitch;
     private static Perspective beforeLook;
+    private static final long RETURN = 220;
+    private static long released;
+
+    /** Угол камеры по одной оси: во время обзора свой, после него плавно догоняет игрока */
+    public static float camera(float player, boolean yaw) {
+        float look = yaw ? lookYaw : lookPitch;
+        if (freeLook) return look;
+        float part = (System.currentTimeMillis() - released) / (float) RETURN;
+        if (part >= 1) return player;
+        float left = (1 - part) * (1 - part) * (1 - part);
+        float difference = look - player;
+        if (yaw) {
+            // идём коротким путём, а не через полный круг
+            difference %= 360;
+            if (difference > 180) difference -= 360;
+            if (difference < -180) difference += 360;
+        }
+        return player + difference * left;
+    }
 
     public static Entity lastTarget() {
         return System.currentTimeMillis() - lastHit < Config.Module.TARGETESP.value("time") * 1000L
@@ -155,7 +174,7 @@ public final class Features {
             return;
         }
         long now = System.currentTimeMillis();
-        if (now - lastSwap < 250 || player.currentScreenHandler != player.playerScreenHandler) return;
+        if (now - lastSwap < 60 || player.currentScreenHandler != player.playerScreenHandler) return;
         boolean wantSphere = player.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING);
         for (int i = 0; i < 36; i++) {
             ItemStack stack = player.getInventory().getStack(i);
@@ -183,6 +202,7 @@ public final class Features {
             freeLook = true;
         } else if (!want && freeLook) {
             freeLook = false;
+            released = System.currentTimeMillis();
             if (beforeLook != null) mc.options.setPerspective(beforeLook);
         }
     }
@@ -230,7 +250,7 @@ public final class Features {
         appliedHitColor = want;
     }
 
-    // ───── Fake Player: существует только у тебя, только в одиночной игре ─────
+    // ───── Fake Player: существует только у тебя, на сервер о нём ничего не уходит ─────
 
     private static void removeBot() {
         if (bot != null && botWorld != null) botWorld.removeEntity(bot.getId(), Entity.RemovalReason.DISCARDED);
@@ -242,13 +262,6 @@ public final class Features {
         if (bot != null && botWorld != mc.world) bot = null;
         if (!m.active()) {
             removeBot();
-            return;
-        }
-        if (!mc.isInSingleplayer()) {
-            removeBot();
-            m.enabled = false;
-            Config.save();
-            message(mc, "Fake Player работает только в одиночной игре");
             return;
         }
         if (bot != null) return;
@@ -266,6 +279,10 @@ public final class Features {
         }
         botHealth = 20;
         mc.world.addEntity(bot);
+    }
+
+    public static boolean isBot(Entity entity) {
+        return bot != null && entity == bot;
     }
 
     public static void moveBot() {

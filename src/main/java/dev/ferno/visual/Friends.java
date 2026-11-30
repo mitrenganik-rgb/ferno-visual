@@ -47,6 +47,10 @@ public final class Friends {
         }
     }
 
+    public static List<String> names() {
+        return new ArrayList<>(list.values());
+    }
+
     public static boolean is(String name) {
         return list.containsKey(name.toLowerCase(Locale.ROOT));
     }

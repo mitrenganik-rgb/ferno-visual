@@ -7,29 +7,64 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
+import net.minecraft.client.gui.screen.world.CreateWorldScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
+import net.minecraft.client.input.CharInput;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.text.Text;
+import net.minecraft.world.level.storage.LevelSummary;
+import org.lwjgl.glfw.GLFW;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
-/** Главное меню FERNO VISUAL с выбором обоев */
+/**
+ * Главное меню: приветствие, экран блокировки с часами, круглые кнопки и список миров.
+ * Всё нарисовано на «листе» высотой 360, поэтому выглядит одинаково при любом размере интерфейса.
+ */
 public class FernoMenu extends Screen {
     /** Если выбрали обычное меню, до перезапуска игры его не заменяем */
     public static boolean showVanilla;
 
-    private static final String[] FILES = {"fog", "sunset", "night", "ferno"};
-    private static final String[] NAMES = {"Туман", "Закат", "Ночь", "FERNO", "Свои"};
-    private static final int WHITE = 0xFFFFFFFF, GRAY = 0xFFB9BCC4;
+    private enum Page { HELLO, LOCK, HOME, WORLDS }
 
-    private boolean palette;
+    private static final String[] FILES = {"lake", "snowman", "fog", "sunset", "night", "ferno"};
+    private static final String[] NAMES = {"Озеро", "Снеговик", "Туман", "Закат", "Ночь", "FERNO", "Свои"};
+    public static final int OWN = 6;
+    private static final String[] ICONS = {"single", "multi", "account", "settings", "quit"};
+    private static final String[] LABELS = {"Одиночная", "Сетевая игра", "Аккаунт", "Настройки", "Выход"};
+    private static final int WHITE = 0xFFFFFF, SOFT = 0xC9CCD6, CLOCK_HOME = 0xBFDcFF, LINE = 0x8FD0FF;
+    private static final long MOVE = 420;
+    private static final int CARD_W = 82, CARD_H = 54, STEP_X = 98, STEP_Y = 84, CARDS_TOP = 78;
 
-    // интро показывается один раз за запуск игры
-    private static final long INTRO = 2800, FADE = 600;
-    private static long introStart;
-    private static boolean introDone;
+    // приветствие и блокировка бывают один раз за запуск игры
+    private static boolean greeted, unlocked;
+
+    private Page page = unlocked ? Page.HOME : greeted ? Page.LOCK : Page.HELLO;
+    private long since;
+    private Worlds worlds;
+    private String search = "";
+    private int scroll;
+    private boolean palette, account;
+    private final float[] grow = new float[ICONS.length];
+    private long lastFrame;
+
+    // размер «листа» и сколько пикселей интерфейса в одной его единице
+    private float k = 1;
+    private int w = 640;
+    private static final int H = 360;
 
     public FernoMenu() {
         super(Text.literal("FERNO VISUAL"));
+    }
+
+    @Override
+    protected void init() {
+        k = height / (float) H;
+        w = Math.round(width / k);
     }
 
     @Override
@@ -37,232 +72,451 @@ public class FernoMenu extends Screen {
         return false;
     }
 
-    private static Path custom() {
-        return FabricLoader.getInstance().getConfigDir().resolve("fernovisual-wallpaper.png");
-    }
-
-    private int top() {
-        return Math.max(4, height / 2 - 100);
-    }
-
-    // кнопки: x, y, ширина, высота
-    private int[] button(int k) {
-        int x = width / 2 - 100, y = top() + 104;
-        if (k < 3) return new int[]{x, y + k * 27, 200, 22};
-        return new int[]{x + (k - 3) * 102, y + 81, 98, 22};
-    }
-
-    private static boolean inside(double mx, double my, int[] b) {
-        return mx >= b[0] && mx < b[0] + b[2] && my >= b[1] && my < b[1] + b[3];
-    }
-
     @Override
     public void renderBackground(DrawContext c, int mouseX, int mouseY, float delta) {
         // фон рисуем сами в render
     }
 
-    private void wallpaper(DrawContext c) {
-        Tex.Sprite own = Config.wallpaper == 4 ? Tex.userImage(custom()) : null;
-        // заполняем весь экран, лишнее по краям обрезается
-        float ratio = own != null ? own.w() / (float) own.h() : 16f / 9f;
-        int w = width, h = Math.round(width / ratio);
-        if (h < height) {
-            h = height;
-            w = Math.round(height * ratio);
+    private static Path custom() {
+        return FabricLoader.getInstance().getConfigDir().resolve("fernovisual-wallpaper.png");
+    }
+
+    private void go(Page next) {
+        page = next;
+        since = System.currentTimeMillis();
+        palette = false;
+        account = false;
+        if (next == Page.LOCK) greeted = true;
+        if (next == Page.HOME) {
+            greeted = true;
+            unlocked = true;
         }
-        c.fill(0, 0, width, height, 0xFF101218);
-        if (own != null) Draw.whole(c, own, (width - w) / 2, (height - h) / 2, w, h, WHITE);
-        else Draw.image(c, "textures/wall/" + FILES[Config.wallpaper == 4 ? 0 : Config.wallpaper] + ".png",
-                (width - w) / 2, (height - h) / 2, w, h);
+        if (next == Page.WORLDS) {
+            worlds = new Worlds(client);
+            search = "";
+            scroll = 0;
+        }
     }
 
-    private boolean introBlocks() {
-        return !introDone && (introStart == 0 || System.currentTimeMillis() - introStart < INTRO);
-    }
-
-    /** Пропустить интро: сразу переходим к плавному исчезновению */
-    private void skipIntro() {
-        introStart = System.currentTimeMillis() - INTRO;
-    }
-
-    private static float smooth(float x) {
+    private static float ease(float x) {
         x = Math.max(0, Math.min(1, x));
         return 1 - (1 - x) * (1 - x) * (1 - x);
     }
 
-    private static void fadeText(DrawContext c, String text, int x, int y, int color, float alpha) {
-        int a = Math.round(255 * Math.max(0, Math.min(1, alpha)));
-        if (a > 8) Draw.center(c, text, x, y, Draw.alpha(color, a));
+    private static int color(int rgb, float alpha) {
+        return Draw.alpha(rgb, Math.round(255 * Math.max(0, Math.min(1, alpha))));
     }
 
-    /** time: миллисекунды от начала; solid: 1 интро полностью закрывает меню, 0 исчезло */
-    private void intro(DrawContext c, long time, float solid) {
-        int accent = Config.accent();
-        int cx = width / 2, cy = height / 2 - 14;
-        c.fill(0, 0, width, height, Draw.alpha(0x090A0E, Math.round(255 * solid)));
-
-        // мягкое свечение за логотипом
-        float glow = smooth(time / 900f) * (0.85f + 0.15f * (float) Math.sin(time / 260.0));
-        for (int k = 5; k >= 1; k--) {
-            int d = 56 + k * 26;
-            Draw.circle(c, cx - d / 2, cy - d / 2, d, Draw.alpha(accent, Math.round(11 * glow * solid)));
-        }
-        // искры летят вверх
-        for (int k = 0; k < 26; k++) {
-            float life = (time / 1700f + k * 0.137f) % 1f;
-            int x = cx + Math.round((float) Math.sin(k * 12.9) * (40 + k * 5));
-            int y = cy + 80 - Math.round(life * 150);
-            int a = Math.round(170 * (float) Math.sin(Math.PI * life) * solid * glow);
-            Draw.circle(c, x, y, 2 + k % 2, Draw.alpha(accent, a));
-        }
-
-        float in = smooth(time / 700f);
-        int size = Math.round(40 + 36 * in);
-        Draw.image(c, "textures/logo.png", cx - size / 2, cy - size / 2, size, size,
-                Draw.alpha(0xFFFFFF, Math.round(255 * in * solid)));
-
-        // название появляется по буквам
-        String title = "FERNO VISUAL";
-        int letters = Math.max(0, Math.min(title.length(), (int) ((time - 500) / 65)));
-        c.getMatrices().pushMatrix();
-        c.getMatrices().translate((float) cx, cy + 48f);
-        c.getMatrices().scale(1.6f, 1.6f);
-        fadeText(c, title.substring(0, letters), 0, 0, 0xFFFFFF, solid);
-        c.getMatrices().popMatrix();
-
-        float load = Math.max(0, Math.min(1, (time - 300f) / (INTRO - 500)));
-        load = load * load * (3 - 2 * load);
-        int bw = 150, by = cy + 74;
-        Draw.round(c, cx - bw / 2, by, bw, 4, 2, Draw.alpha(0xFFFFFF, Math.round(35 * solid)));
-        if (load > 0.03f) {
-            Draw.round(c, cx - bw / 2, by, Math.round(bw * load), 4, 2, Draw.alpha(accent, Math.round(255 * solid)));
-        }
-        fadeText(c, load >= 1 ? "Готово!" : "Загрузка " + Math.round(load * 100) + "%", cx, by + 10, 0xB9BCC4,
-                solid * in);
+    private static boolean inside(double mx, double my, double x, double y, double bw, double bh) {
+        return mx >= x && mx < x + bw && my >= y && my < y + bh;
     }
+
+    // ───── рисование ─────
 
     @Override
     public void render(DrawContext c, int mouseX, int mouseY, float delta) {
-        // пока игра показывает свою загрузку, интро не начинаем
-        if (!introDone && introStart == 0 && client.getOverlay() == null) introStart = System.currentTimeMillis();
-        long time = introStart == 0 ? 0 : System.currentTimeMillis() - introStart;
-        if (!introDone && time < INTRO) {
-            intro(c, time, 1f);
+        // пока игра показывает свою загрузку, приветствие не начинаем
+        if (since == 0) {
+            if (page == Page.HELLO && client.getOverlay() != null) {
+                wallpaper(c);
+                return;
+            }
+            since = System.currentTimeMillis();
+        }
+        long now = System.currentTimeMillis();
+        long time = now - since;
+        float frame = Math.min(0.1f, (now - lastFrame) / 1000f);
+        lastFrame = now;
+        wallpaper(c);
+        double mx = mouseX / k, my = mouseY / k;
+        c.getMatrices().pushMatrix();
+        c.getMatrices().scale(k, k);
+        particles(c, now);
+        switch (page) {
+            case HELLO -> hello(c, time);
+            case LOCK -> lock(c, time);
+            case HOME -> home(c, time, mx, my, frame);
+            case WORLDS -> worldList(c, time, mx, my);
+        }
+        if (page == Page.HOME) corners(c, mx, my);
+        c.getMatrices().popMatrix();
+    }
+
+    private void wallpaper(DrawContext c) {
+        Tex.Sprite own = Config.wallpaper == OWN ? Tex.userImage(custom()) : null;
+        // заполняем весь экран, лишнее по краям обрезается
+        float ratio = own != null ? own.w() / (float) own.h() : 16f / 9f;
+        int pw = width, ph = Math.round(width / ratio);
+        if (ph < height) {
+            ph = height;
+            pw = Math.round(height * ratio);
+        }
+        c.fill(0, 0, width, height, 0xFF101218);
+        if (own != null) Draw.whole(c, own, (width - pw) / 2, (height - ph) / 2, pw, ph, 0xFFFFFFFF);
+        else Draw.image(c, "textures/wall/" + FILES[Config.wallpaper >= OWN ? 0 : Config.wallpaper] + ".png",
+                (width - pw) / 2, (height - ph) / 2, pw, ph);
+    }
+
+    /** Редкие медленные пылинки. Их всего 24, на FPS не влияют */
+    private void particles(DrawContext c, long now) {
+        for (int i = 0; i < 24; i++) {
+            double life = (now / (9000.0 + i % 5 * 1700) + i * 0.381) % 1.0;
+            int x = (int) ((i * 97.3 + Math.sin(now / 2600.0 + i) * 14) % w);
+            int y = (int) (H - life * (H + 20));
+            c.getMatrices().pushMatrix();
+            c.getMatrices().translate((float) x, (float) y);
+            Draw.circle(c, 0, 0, 1 + i % 2, color(WHITE, (float) (0.5 * Math.sin(Math.PI * life))));
+            c.getMatrices().popMatrix();
+        }
+    }
+
+    /** «Здравствуйте, ник»: буквы проявляются слева направо и ждут нажатия */
+    private void hello(DrawContext c, long time) {
+        String text = "Здравствуйте, " + client.getSession().getUsername();
+        float size = Math.min(0.55f, (w - 40) / Math.max(1f, MenuText.width(text, 1)));
+        float x = w / 2f - MenuText.width(text, size) / 2;
+        float reveal = (time - 150) / 950f * (text.length() + 6);
+        float rise = 5 * (1 - ease(time / 700f));
+        for (int i = 0; i < text.length(); i++) {
+            float shown = Math.max(0, Math.min(1, (reveal - i) / 6f));
+            MenuText.large(c, text.substring(i, i + 1), x + MenuText.width(text.substring(0, i), size),
+                    H * 0.47f + rise, size, color(WHITE, shown));
+        }
+        float hint = ease((time - 1200) / 500f);
+        float breathe = 0.7f + 0.3f * (float) Math.sin(System.currentTimeMillis() / 520.0);
+        MenuText.small(c, "Нажмите, чтобы продолжить", w / 2f, 334, 0.85f, color(WHITE, hint * breathe));
+    }
+
+    private static String date() {
+        String s = LocalDateTime.now().format(
+                DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("ru")));
+        return s.substring(0, 1).toUpperCase(Locale.forLanguageTag("ru")) + s.substring(1);
+    }
+
+    private static String clock() {
+        return LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
+    }
+
+    private static String modVersion() {
+        return FabricLoader.getInstance().getModContainer("fernovisual")
+                .map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("?");
+    }
+
+    /** Дата и часы. part: 0 на экране блокировки по центру, 1 уехали наверх */
+    private void time(DrawContext c, float part, float alpha) {
+        float cx = w / 2f;
+        float dateY = 139 + (24 - 139) * part;
+        float clockY = 168 + (52 - 168) * part;
+        float size = 0.95f + (0.82f - 0.95f) * part;
+        int tint = Draw.mix(WHITE, CLOCK_HOME, part);
+        MenuText.small(c, date(), cx, dateY, 1.0f - 0.1f * part, color(tint, alpha * (0.95f - 0.25f * part)));
+        // лёгкая тень, чтобы часы читались на светлых обоях
+        MenuText.largeCenter(c, clock(), cx + 0.8f, clockY + 1f, size, color(0x000000, alpha * 0.22f));
+        MenuText.largeCenter(c, clock(), cx, clockY, size, color(tint, alpha));
+    }
+
+    private void lock(DrawContext c, long time) {
+        float in = ease(time / 450f);
+        time(c, 0, in);
+        float cx = w / 2f;
+        String name = "FERNO VISUAL";
+        int nameWidth = Draw.width(name) + 13;
+        Draw.image(c, "textures/logo.png", Math.round(cx - nameWidth / 2f), 187, 10, 10, color(WHITE, in));
+        MenuText.small(c, name, cx + 6.5f, 188, 1, color(WHITE, in));
+        MenuText.small(c, "v" + modVersion() + "  •  1.21.11", cx, 200, 0.75f, color(SOFT, in * 0.85f));
+
+        float breathe = 0.7f + 0.3f * (float) Math.sin(System.currentTimeMillis() / 520.0);
+        MenuText.small(c, "Нажмите, чтобы разблокировать", cx, 334, 0.85f, color(WHITE, in * breathe));
+        Draw.round(c, Math.round(cx) - 38, 348, 76, 3, 1, color(WHITE, in * 0.65f));
+    }
+
+    private int buttonX(int i) {
+        return w / 2 + (i - 2) * 38;
+    }
+
+    private void home(DrawContext c, long time, double mx, double my, float frame) {
+        float part = ease(time / (float) MOVE);
+        // размытый след, пока часы едут наверх
+        if (part < 0.98f) {
+            time(c, Math.max(0, part - 0.12f), 0.18f * (1 - part));
+            time(c, Math.max(0, part - 0.06f), 0.30f * (1 - part));
+        }
+        time(c, part, 1);
+
+        for (int i = 0; i < ICONS.length; i++) {
+            float pop = ease((time - 90 - i * 45) / 300f);
+            if (pop <= 0) continue;
+            boolean hover = !palette && !account && inside(mx, my, buttonX(i) - 15, 162, 30, 30);
+            grow[i] += ((hover ? 1 : 0) - grow[i]) * Math.min(1, frame * 14);
+            c.getMatrices().pushMatrix();
+            c.getMatrices().translate((float) buttonX(i), 177f + 9 * (1 - pop));
+            float s = (0.55f + 0.45f * pop) * (1 + 0.14f * grow[i]);
+            c.getMatrices().scale(s, s);
+            Draw.circle(c, -13, -13, 26, color(0x10131C, pop * (0.34f + 0.2f * grow[i])));
+            Draw.circle(c, -12, -12, 24, color(WHITE, pop * (0.06f + 0.14f * grow[i])));
+            Draw.image(c, "textures/gui/menu/" + ICONS[i] + ".png", -6, -6, 12, 12, color(0xEAF4FF, pop));
+            c.getMatrices().popMatrix();
+            MenuText.small(c, LABELS[i], buttonX(i), 195 + 3 * (1 - grow[i]), 0.78f, color(WHITE, grow[i]));
+        }
+
+        Draw.round(c, w / 2 - 38, 350, 76, 3, 1, color(Draw.mix(WHITE, LINE, part), 0.9f));
+    }
+
+    // ───── уголки: обои, обычное меню, окно аккаунта ─────
+
+    private void corners(DrawContext c, double mx, double my) {
+        boolean vanilla = inside(mx, my, 6, H - 18, 74, 13);
+        MenuText.small(c, "Обычное меню", 43, H - 15, 0.75f, color(WHITE, vanilla ? 1 : 0.55f));
+        boolean walls = palette || inside(mx, my, w - 56, H - 18, 50, 13);
+        MenuText.small(c, "Обои", w - 30, H - 15, 0.75f, color(WHITE, walls ? 1 : 0.55f));
+
+        if (palette) {
+            int x = w - 196, y = H - 24 - paletteHeight();
+            Draw.round(c, x, y, 188, paletteHeight(), 10, 0xEE15171D);
+            Draw.text(c, "Обои главного меню", x + 10, y + 8, 0xFFFFFFFF);
+            for (int i = 0; i < NAMES.length; i++) {
+                int tx = x + 10 + (i % 2) * 88, ty = y + 24 + (i / 2) * 50;
+                if (i == Config.wallpaper) Draw.round(c, tx - 2, ty - 2, 84, 46, 4, Config.accent());
+                if (i < OWN) Draw.image(c, "textures/wall/" + FILES[i] + ".png", tx, ty, 80, 42);
+                else c.fill(tx, ty, tx + 80, ty + 42, 0xFF2A2D36);
+                Draw.text(c, NAMES[i], tx + 4, ty + 30, 0xFFFFFFFF);
+            }
+            MenuText.small(c, "Свои: config/fernovisual-wallpaper.png", x + 94, y + paletteHeight() - 14,
+                    0.75f, 0xFFB9BCC4);
+        }
+        if (account) {
+            int x = w / 2 - 80;
+            Draw.round(c, x, 214, 160, 52, 12, 0xD015171D);
+            MenuText.small(c, Draw.trim(client.getSession().getUsername(), 148), w / 2f, 224, 1.2f, 0xFFFFFFFF);
+            MenuText.small(c, "FERNO VISUAL v" + modVersion(), w / 2f, 244, 0.8f, 0xFFB9BCC4);
+        }
+    }
+
+    private int paletteHeight() {
+        return 24 + (NAMES.length + 1) / 2 * 50 + 18;
+    }
+
+    // ───── список миров ─────
+
+    private List<LevelSummary> found() {
+        List<LevelSummary> all = worlds.list();
+        if (all == null) return null;
+        List<LevelSummary> result = new ArrayList<>();
+        String q = search.toLowerCase(Locale.ROOT);
+        for (LevelSummary world : all) {
+            if (world.getDisplayName().toLowerCase(Locale.ROOT).contains(q)) result.add(world);
+        }
+        return result;
+    }
+
+    private int columns() {
+        return Math.max(1, (w - 20) / STEP_X);
+    }
+
+    private int cardX(int i) {
+        int row = columns() * STEP_X;
+        return (w - row) / 2 + (i % columns()) * STEP_X + (STEP_X - CARD_W) / 2;
+    }
+
+    private int cardY(int i) {
+        return CARDS_TOP + (i / columns()) * STEP_Y - scroll;
+    }
+
+    private int maxScroll() {
+        List<LevelSummary> list = found();
+        if (list == null) return 0;
+        int rows = (list.size() + columns()) / columns();
+        return Math.max(0, rows * STEP_Y - (H - CARDS_TOP - 26));
+    }
+
+    private void worldList(DrawContext c, long time, double mx, double my) {
+        float in = ease(time / 320f);
+        c.fill(0, 0, w + 2, H, color(0x0A0710, 0.52f * in));
+        float cx = w / 2f;
+        MenuText.largeCenter(c, "Одиночная игра", cx, 28, 0.44f, color(WHITE, in));
+        MenuText.small(c, "ПКМ по миру: изменить или удалить", cx, 40, 0.75f, color(SOFT, in * 0.8f));
+        Draw.round(c, w / 2 - 80, 51, 160, 15, 5, color(WHITE, in * 0.14f));
+        boolean blink = System.currentTimeMillis() / 500 % 2 == 0;
+        String shown = search.isEmpty() ? "Поиск..." : Draw.trim(search, 150) + (blink ? "|" : "");
+        Draw.text(c, shown, w / 2 - 74, 54, color(search.isEmpty() ? SOFT : WHITE, Math.max(0.05f, in * 0.8f)));
+
+        List<LevelSummary> list = found();
+        if (list == null) {
+            MenuText.small(c, worlds.failed ? "Не получилось прочитать миры. Нажми «Обычный список»"
+                    : "Загружаю миры...", cx, 150, 1, color(WHITE, in));
+        } else {
+            scroll = Math.min(scroll, maxScroll());
+            c.enableScissor(0, 70, w, H - 22);
+            for (int i = 0; i <= list.size(); i++) {
+                int x = cardX(i), y = cardY(i) + Math.round(14 * (1 - ease((time - Math.min(i, 8) * 40) / 320f)));
+                if (y > H || y + STEP_Y < 70) continue;
+                boolean hover = my >= 70 && my < H - 22 && inside(mx, my, x, cardY(i), CARD_W, CARD_H);
+                card(c, x, y, i == list.size() ? null : list.get(i), hover, in);
+            }
+            c.disableScissor();
+        }
+        boolean back = inside(mx, my, 6, H - 18, 50, 13);
+        MenuText.small(c, "‹ Назад", 30, H - 15, 0.8f, color(WHITE, back ? 1 : 0.65f));
+        boolean old = inside(mx, my, w - 96, H - 18, 90, 13);
+        MenuText.small(c, "Обычный список", w - 50, H - 15, 0.8f, color(WHITE, old ? 1 : 0.55f));
+    }
+
+    /** Карточка мира. world == null это кнопка «Новый мир» */
+    private void card(DrawContext c, int x, int y, LevelSummary world, boolean hover, float in) {
+        if (hover) {
+            x -= 1;
+            y -= 2;
+        }
+        int bw = CARD_W + (hover ? 2 : 0), bh = CARD_H + (hover ? 1 : 0);
+        Draw.round(c, x - 1, y - 1, bw + 2, bh + 2, 15, color(WHITE, in * (hover ? 0.75f : 0.22f)));
+        if (world == null) {
+            Draw.round(c, x, y, bw, bh, 14, color(0x4A3B55, in * 0.62f));
+            Draw.round(c, x + bw / 2 - 8, y + bh / 2 - 7, 16, 14, 4, color(0xDCEBFF, in * 0.9f));
+            c.fill(x + bw / 2 - 4, y + bh / 2 - 1, x + bw / 2 + 4, y + bh / 2 + 1, color(0x394255, in));
+            c.fill(x + bw / 2 - 1, y + bh / 2 - 4, x + bw / 2 + 1, y + bh / 2 + 4, color(0x394255, in));
+            MenuText.small(c, "Новый мир", x + bw / 2f, y + bh + 6, 0.85f, color(WHITE, in));
             return;
         }
-        menu(c, mouseX, mouseY);
-        if (!introDone) {
-            float left = 1 - (time - INTRO) / (float) FADE;
-            if (left <= 0) {
-                introDone = true;
-            } else {
-                c.createNewRootLayer();
-                intro(c, time, left);
+        Tex.Sprite icon = Tex.card(world.getIconPath(), CARD_W * 4, CARD_H * 4, 14 * 4);
+        if (icon != null) Draw.whole(c, icon, x, y, bw, bh, color(WHITE, in));
+        else {
+            Draw.round(c, x, y, bw, bh, 14, color(0x2C3A4F, in * 0.9f));
+            Draw.image(c, "textures/logo.png", x + bw / 2 - 12, y + bh / 2 - 12, 24, 24, color(WHITE, in * 0.7f));
+        }
+        MenuText.small(c, Draw.trim(world.getDisplayName(), 100), x + bw / 2f, y + bh + 6, 0.85f, color(WHITE, in));
+        MenuText.small(c, mode(world), x + bw / 2f, y + bh + 16, 0.65f, color(SOFT, in * 0.8f));
+    }
+
+    private static String mode(LevelSummary world) {
+        if (world.isHardcore()) return "Хардкор";
+        return switch (world.getGameMode().getId()) {
+            case "creative" -> "Творческий режим";
+            case "adventure" -> "Режим приключения";
+            case "spectator" -> "Режим наблюдателя";
+            default -> "Режим выживания";
+        };
+    }
+
+    // ───── мышь и клавиатура ─────
+
+    @Override
+    public boolean mouseClicked(Click click, boolean doubled) {
+        if (since == 0) return true;
+        double mx = click.x() / k, my = click.y() / k;
+        switch (page) {
+            case HELLO -> go(Page.LOCK);
+            case LOCK -> go(Page.HOME);
+            case HOME -> {
+                if (click.button() == 0) clickHome(mx, my);
             }
+            case WORLDS -> clickWorlds(mx, my, click.button());
+        }
+        return true;
+    }
+
+    private void clickHome(double mx, double my) {
+        if (inside(mx, my, w - 56, H - 18, 50, 13)) {
+            palette = !palette;
+            account = false;
+            return;
+        }
+        if (palette) {
+            int x = w - 196, y = H - 24 - paletteHeight();
+            for (int i = 0; i < NAMES.length; i++) {
+                if (inside(mx, my, x + 10 + (i % 2) * 88, y + 24 + (i / 2) * 50, 80, 42)) {
+                    Config.wallpaper = i;
+                    if (i == OWN) Tex.reloadUser(custom());
+                    Config.save();
+                    return;
+                }
+            }
+            if (!inside(mx, my, x, y, 188, paletteHeight())) palette = false;
+            return;
+        }
+        if (account) {
+            account = false;
+            return;
+        }
+        if (inside(mx, my, 6, H - 18, 74, 13)) {
+            showVanilla = true;
+            client.setScreen(new TitleScreen(false));
+            return;
+        }
+        for (int i = 0; i < ICONS.length; i++) {
+            if (!inside(mx, my, buttonX(i) - 15, 162, 30, 30)) continue;
+            switch (i) {
+                case 0 -> go(Page.WORLDS);
+                case 1 -> client.setScreen(new MultiplayerScreen(this));
+                case 2 -> account = true;
+                case 3 -> client.setScreen(new OptionsScreen(this, client.options));
+                default -> client.scheduleStop();
+            }
+            return;
         }
     }
 
-    private void menu(DrawContext c, int mouseX, int mouseY) {
-        wallpaper(c);
-        int y = top();
-        Draw.logo(c, width / 2 - 30, y, 60);
-        String title = "Welcome you to FERNO VISUAL!";
-        c.getMatrices().pushMatrix();
-        c.getMatrices().translate(width / 2f, y + 66f);
-        c.getMatrices().scale(1.5f, 1.5f);
-        Draw.center(c, title, 0, 0, WHITE);
-        c.getMatrices().popMatrix();
-        Draw.center(c, "How was your day? It's about to get better!", width / 2, y + 84, GRAY);
-
-        String[] labels = {"Multiplayer game", "Singleplayer game", "Обычное меню", "Options", "Exit"};
-        for (int k = 0; k < labels.length; k++) {
-            int[] b = button(k);
-            boolean hover = !palette && inside(mouseX, mouseY, b);
-            Draw.round(c, b[0], b[1], b[2], b[3], 7, hover ? 0xC0343842 : 0x9015171D);
-            if (hover) c.fill(b[0] + 8, b[1] + b[3] - 1, b[0] + b[2] - 8, b[1] + b[3], Config.accent());
-            Draw.center(c, labels[k], b[0] + b[2] / 2, b[1] + 6, WHITE);
-            Draw.circle(c, b[0] + b[2] - 13, b[1] + 8, 6, hover ? Config.accent() : 0x80FFFFFF);
+    private void clickWorlds(double mx, double my, int button) {
+        if (inside(mx, my, 6, H - 18, 50, 13)) {
+            go(Page.HOME);
+            return;
         }
-        Draw.text(c, "FERNO VISUAL  •  Minecraft 1.21.11", 6, height - 13, 0x90FFFFFF);
-
-        // круглая иконка палитры
-        int px = width - 32;
-        Draw.circle(c, px, 8, 24, palette ? 0xE0343842 : 0xA015171D);
-        Draw.circle(c, px + 5, 13, 14, WHITE);
-        int[][] dots = {{8, 15, 0}, {13, 15, 1}, {15, 20, 2}, {8, 20, 3}};
-        int[] paint = {0xFFFF5A1F, 0xFF38BDF8, 0xFF4ADE80, 0xFFD946EF};
-        for (int[] d : dots) Draw.circle(c, px + d[0] - 1, d[1], 4, paint[d[2]]);
-
-        if (palette) renderPalette(c);
+        if (inside(mx, my, w - 96, H - 18, 90, 13)) {
+            client.setScreen(new SelectWorldScreen(this));
+            return;
+        }
+        List<LevelSummary> list = found();
+        if (list == null || my < 70 || my >= H - 22) return;
+        for (int i = 0; i <= list.size(); i++) {
+            if (!inside(mx, my, cardX(i), cardY(i), CARD_W, CARD_H)) continue;
+            if (i == list.size()) {
+                if (button == 0) CreateWorldScreen.show(client, () -> client.setScreen(this));
+                return;
+            }
+            LevelSummary world = list.get(i);
+            // изменить, удалить и непростые миры: обычным окном игры, так надёжнее
+            if (button != 0 || !world.isSelectable()) client.setScreen(new SelectWorldScreen(this));
+            else client.createIntegratedServerLoader().start(world.getName(), () -> client.setScreen(this));
+            return;
+        }
     }
 
-    private int paletteX() {
-        return width - 196;
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+        if (page == Page.WORLDS) scroll = Math.max(0, Math.min(maxScroll(), scroll - (int) (vertical * 24)));
+        return true;
     }
 
-    private void renderPalette(DrawContext c) {
-        int x = paletteX(), y = 38;
-        Draw.round(c, x, y, 188, 178, 10, 0xEE15171D);
-        Draw.text(c, "Обои главного меню", x + 10, y + 8, WHITE);
-        for (int k = 0; k < NAMES.length; k++) {
-            int tx = x + 10 + (k % 2) * 88, ty = y + 24 + (k / 2) * 50;
-            if (k == Config.wallpaper) Draw.round(c, tx - 2, ty - 2, 84, 46, 4, Config.accent());
-            if (k < 4) Draw.image(c, "textures/wall/" + FILES[k] + ".png", tx, ty, 80, 42);
-            else c.fill(tx, ty, tx + 80, ty + 42, 0xFF2A2D36);
-            Draw.text(c, NAMES[k], tx + 4, ty + 30, WHITE);
+    @Override
+    public boolean charTyped(CharInput input) {
+        int code = input.codepoint();
+        if (page == Page.WORLDS && code >= 32 && code != 127 && search.length() < 32) {
+            search += Character.toString(code);
+            scroll = 0;
         }
-        Draw.text(c, "Свои: PNG-файл в папке config", x + 10, y + 150, GRAY);
-        Draw.text(c, "fernovisual-wallpaper.png", x + 10, y + 162, GRAY);
+        return true;
     }
 
     @Override
     public boolean keyPressed(KeyInput input) {
-        if (introBlocks()) {
-            skipIntro();
-            return true;
-        }
-        return super.keyPressed(input);
-    }
-
-    @Override
-    public boolean mouseClicked(Click click, boolean doubled) {
-        if (introBlocks()) {
-            skipIntro();
-            return true;
-        }
-        if (click.button() != 0) return super.mouseClicked(click, doubled);
-        double mx = click.x(), my = click.y();
-        if (inside(mx, my, new int[]{width - 32, 8, 24, 24})) {
-            palette = !palette;
-            return true;
-        }
-        if (palette) {
-            int x = paletteX(), y = 38;
-            for (int k = 0; k < NAMES.length; k++) {
-                if (inside(mx, my, new int[]{x + 10 + (k % 2) * 88, y + 24 + (k / 2) * 50, 80, 42})) {
-                    Config.wallpaper = k;
-                    if (k == 4) Tex.reloadUser(custom());
-                    Config.save();
-                    return true;
-                }
+        int key = input.key();
+        if (page == Page.HELLO) go(Page.LOCK);
+        else if (page == Page.LOCK) go(Page.HOME);
+        else if (page == Page.WORLDS) {
+            if (key == GLFW.GLFW_KEY_ESCAPE) go(Page.HOME);
+            else if (key == GLFW.GLFW_KEY_BACKSPACE && !search.isEmpty()) {
+                search = search.substring(0, search.offsetByCodePoints(search.length(), -1));
+                scroll = 0;
             }
-            if (!inside(mx, my, new int[]{x, y, 188, 178})) palette = false;
-            return true;
-        }
-        for (int k = 0; k < 5; k++) {
-            if (!inside(mx, my, button(k))) continue;
-            switch (k) {
-                case 0 -> client.setScreen(new MultiplayerScreen(this));
-                case 1 -> client.setScreen(new SelectWorldScreen(this));
-                case 2 -> {
-                    showVanilla = true;
-                    client.setScreen(new TitleScreen(false));
-                }
-                case 3 -> client.setScreen(new OptionsScreen(this, client.options));
-                default -> client.scheduleStop();
+        } else if (key == GLFW.GLFW_KEY_ESCAPE) {
+            if (palette || account) {
+                palette = false;
+                account = false;
+            } else {
+                go(Page.LOCK);
             }
-            return true;
+        } else {
+            return super.keyPressed(input);
         }
-        return super.mouseClicked(click, doubled);
+        return true;
     }
 }

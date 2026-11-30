@@ -148,7 +148,7 @@ public final class Config {
 
         // Utilities
         AUTOSWAP("Auto swap", Tab.UTILITIES, false, "Кнопка из bind меняет тотем и сферу в левой руке"),
-        FAKEPLAYER("Fake Player", Tab.UTILITIES, false, "Тренировочный бот. Только в одиночной игре",
+        FAKEPLAYER("Fake Player", Tab.UTILITIES, false, "Тренировочный бот. Видишь его только ты",
                 toggle("armor", "Копировать твою броню", true),
                 action("move", "Переставить ко мне")),
         SCROLLER("Item scroller", Tab.UTILITIES, false, "Быстро перекладывает предметы. На FunTime выключен",
@@ -207,6 +207,9 @@ public final class Config {
                 toggle("vsync", "Без VSync и лимита FPS", true),
                 toggle("cull", "Прятать далёкие мелочи", true),
                 slider("range", "Мелочи дальше", 32, 12, 64, " бл.")),
+
+        NOFRIENDHIT("No friend damage", Tab.UTILITIES, false,
+                "Твой удар по другу из .friend add не проходит. Взмах мечом по толпе всё равно может задеть"),
 
         // Cosmetic
         WINGS("Крылья", Tab.COSMETIC, false, "Видны только тебе (F5)",
@@ -286,7 +289,7 @@ public final class Config {
 
     public enum Tab {
         VISUAL("Visual"), HUD("HUD"), MOVEMENT("Movement"), UTILITIES("Utilities"),
-        COSMETIC("Cosmetic"), SETTINGS("Настройки");
+        COSMETIC("Cosmetic"), CONFIG("Config"), SETTINGS("Настройки");
 
         public final String title;
 
@@ -315,6 +318,9 @@ public final class Config {
     public static int menuOpacity = 82;    // 30..100 %
     public static int wallpaper = 0;
     public static boolean customMenu = true;
+    /** Звуки включения и выключения функций и их громкость, % */
+    public static boolean sounds = true;
+    public static int soundVolume = 50;
     /** Нарисованный прицел: 15x15 клеток, 1 значит закрашено */
     public static final boolean[] crosshair = new boolean[15 * 15];
 
@@ -382,6 +388,62 @@ public final class Config {
         }
     }
 
+    /**
+     * Настройки для кода другу: только то, что отличается от обычного. Клавиши, обои, замки слотов
+     * и размер меню у каждого свои, они в код не входят
+     */
+    public static String export() {
+        java.util.Map<String, String> v = new java.util.LinkedHashMap<>();
+        v.put("ferno", "1");
+        for (Module m : Module.values()) {
+            if (m.enabled != m.byDefault) v.put(m.name(), String.valueOf(m.enabled));
+            for (Setting s : m.settings) {
+                if (s.kind != Setting.Kind.KEY && s.value != s.def) v.put(m.name() + "." + s.id, String.valueOf(s.value));
+            }
+        }
+        for (Element e : Element.values()) {
+            if (e.x >= 0 && e.y >= 0) {
+                v.put("hud." + e.name() + ".x", String.valueOf(e.x));
+                v.put("hud." + e.name() + ".y", String.valueOf(e.y));
+            }
+            if (e.scale != 1) v.put("hud." + e.name() + ".scale", String.valueOf(Math.round(e.scale * 100)));
+        }
+        v.put("color", String.valueOf(color));
+        v.put("armorRgb", String.valueOf(armorRgb));
+        StringBuilder cells = new StringBuilder();
+        for (boolean b : crosshair) cells.append(b ? '1' : '0');
+        v.put("crosshair", cells.toString());
+        return ConfigCode.encode(v);
+    }
+
+    /** Применяет код. false, если код не наш: тогда ничего не меняется */
+    public static boolean apply(String code) {
+        java.util.Map<String, String> decoded = ConfigCode.decode(code);
+        if (decoded == null) return false;
+        Properties p = new Properties();
+        p.putAll(decoded);
+        for (Module m : Module.values()) {
+            m.enabled = Boolean.parseBoolean(p.getProperty(m.name(), String.valueOf(m.byDefault)));
+            // чужие числа проверяются так же, как из файла: за пределы настройки не выйти
+            for (Setting s : m.settings) {
+                if (s.kind != Setting.Kind.KEY) s.value = number(p, m.name() + "." + s.id, s.def, s.min, s.max);
+            }
+        }
+        for (Element e : Element.values()) {
+            e.x = fraction(p, "hud." + e.name() + ".x");
+            e.y = fraction(p, "hud." + e.name() + ".y");
+            e.scale = number(p, "hud." + e.name() + ".scale", 100, 50, 250) / 100f;
+        }
+        color = number(p, "color", 0, 0, COLORS.length - 1);
+        armorRgb = number(p, "armorRgb", 0x8A5CFF, 0, 0xFFFFFF);
+        String cells = p.getProperty("crosshair", "");
+        if (cells.length() == crosshair.length) {
+            for (int i = 0; i < crosshair.length; i++) crosshair[i] = cells.charAt(i) == '1';
+        }
+        save();
+        return true;
+    }
+
     public static void load() {
         if (!Files.exists(file())) return;
         Properties p = new Properties();
@@ -417,8 +479,11 @@ public final class Config {
         }
         menuScale = number(p, "menuScale", 100, 70, 130);
         menuOpacity = number(p, "menuOpacity", 82, 30, 100);
-        wallpaper = number(p, "wallpaper", 0, 0, 4);
+        // с 1.8.0 список обоев новый, поэтому ключ другой: сначала стоит «Озеро»
+        wallpaper = number(p, "wallpaper2", 0, 0, FernoMenu.OWN);
         customMenu = Boolean.parseBoolean(p.getProperty("customMenu", "true"));
+        sounds = Boolean.parseBoolean(p.getProperty("sounds", "true"));
+        soundVolume = number(p, "soundVolume", 50, 10, 100);
         String cells = p.getProperty("crosshair", "");
         if (cells.length() == crosshair.length) {
             for (int i = 0; i < crosshair.length; i++) crosshair[i] = cells.charAt(i) == '1';
@@ -447,8 +512,10 @@ public final class Config {
         p.setProperty("color", String.valueOf(color));
         p.setProperty("menuScale", String.valueOf(menuScale));
         p.setProperty("menuOpacity", String.valueOf(menuOpacity));
-        p.setProperty("wallpaper", String.valueOf(wallpaper));
+        p.setProperty("wallpaper2", String.valueOf(wallpaper));
         p.setProperty("customMenu", String.valueOf(customMenu));
+        p.setProperty("sounds", String.valueOf(sounds));
+        p.setProperty("soundVolume", String.valueOf(soundVolume));
         StringBuilder cells = new StringBuilder();
         for (boolean b : crosshair) cells.append(b ? '1' : '0');
         p.setProperty("crosshair", cells.toString());

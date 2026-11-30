@@ -1,0 +1,4 @@
+{
+  "toggle_on": {"sounds": ["fernovisual:toggle_on"]},
+  "toggle_off": {"sounds": ["fernovisual:toggle_off"]}
+}

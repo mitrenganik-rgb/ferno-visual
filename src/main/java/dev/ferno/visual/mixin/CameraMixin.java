@@ -12,12 +12,12 @@ public class CameraMixin {
     @ModifyArg(method = "update", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/render/Camera;setRotation(FF)V"), index = 0)
     private float ferno$yaw(float yaw) {
-        return Features.freeLook ? Features.lookYaw : yaw;
+        return Features.camera(yaw, true);
     }
 
     @ModifyArg(method = "update", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/render/Camera;setRotation(FF)V"), index = 1)
     private float ferno$pitch(float pitch) {
-        return Features.freeLook ? Features.lookPitch : pitch;
+        return Features.camera(pitch, false);
     }
 }
