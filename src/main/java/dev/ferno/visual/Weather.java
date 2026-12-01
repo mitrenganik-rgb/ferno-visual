@@ -41,11 +41,16 @@ public final class Weather {
     private static long scanned;
     private static Object scannedWorld;
 
-    /** Прямоугольник снежного покрова: от x1 до x2 вдоль x, шириной в один блок по z */
-    private record Snow(int x1, int x2, int z, double y, int light) {
+    /** Прямоугольник покрова (снег или мокрый пол) от x1 до x2 и от z1 до z2 */
+    private record Snow(int x1, int x2, int z1, int z2, double y, int light, boolean puddle) {
     }
 
     private static final List<Snow> cover = new ArrayList<>();
+    /** Высота верха блока в каждом столбике, NaN если класть нечего */
+    private static final double[] surface = new double[SIZE * SIZE];
+    /** Светящиеся блоки рядом: их отражения видны на мокром полу */
+    private static final List<Vec3d> lights = new ArrayList<>();
+    private static String coverKind = "";
 
     private static long nextBolt, boltStart;
     private static Vec3d[] bolt;
@@ -53,14 +58,18 @@ public final class Weather {
 
     private static boolean on() {
         Config.Module m = Config.Module.WEATHER;
-        return m.active() && m.value("type") != 0;
+        return m.active() && (m.value("type") != 0 || m.flag("glass"));
     }
 
     /** Брызги, звук дождя и гром */
     public static void tick(MinecraftClient mc) {
         if (!on() || mc.player == null || mc.world == null) return;
         int type = Config.Module.WEATHER.value("type");
-        if (type == 3) return;
+        if (type == 3) {
+            flurry(mc);
+            return;
+        }
+        if (type == 0) return;
         ticks++;
         ClientPlayerEntity p = mc.player;
         scan(mc.world, p);
@@ -103,8 +112,14 @@ public final class Weather {
 
     private static void scan(ClientWorld world, ClientPlayerEntity p) {
         long now = System.currentTimeMillis();
-        int x0 = MathHelper.floor(p.getX()) - RADIUS, z0 = MathHelper.floor(p.getZ()) - RADIUS;
-        if (world == scannedWorld && x0 == originX && z0 == originZ && now - scanned < 600) return;
+        int x0 = Math.floorDiv(MathHelper.floor(p.getX()), 4) * 4 + 2 - RADIUS;
+        int z0 = Math.floorDiv(MathHelper.floor(p.getZ()), 4) * 4 + 2 - RADIUS;
+        String kind = snowGround() ? "snow" : wet() ? "wet" : "";
+        if (world == scannedWorld && x0 == originX && z0 == originZ && now - scanned < 1500
+                && kind.equals(coverKind)) {
+            return;
+        }
+        coverKind = kind;
         scannedWorld = world;
         scanned = now;
         originX = x0;
@@ -115,13 +130,47 @@ public final class Weather {
             }
         }
         cover.clear();
-        if (Config.Module.WEATHER.value("type") == 3 && Config.Module.WEATHER.flag("ground")) {
-            buildCover(world, p);
+        lights.clear();
+        if (!kind.isEmpty()) buildCover(world, p, kind.equals("wet"));
+        if (kind.equals("wet")) findLights(world, p);
+    }
+
+    private static boolean snowGround() {
+        return Config.Module.WEATHER.value("type") == 3 && Config.Module.WEATHER.flag("ground");
+    }
+
+    /** Под снегом мокрого пола не видно, поэтому рисуем что-то одно */
+    private static boolean wet() {
+        return Config.Module.WEATHER.flag("glass") && !snowGround();
+    }
+
+    private static void findLights(ClientWorld world, ClientPlayerEntity p) {
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+        int px = MathHelper.floor(p.getX()), py = MathHelper.floor(p.getY()), pz = MathHelper.floor(p.getZ());
+        // от ближних к дальним, чтобы при лимите остались ближние
+        for (int ring = 0; ring <= 11 && lights.size() < 20; ring++) {
+            for (int dx = -ring; dx <= ring; dx++) {
+                for (int dz = -ring; dz <= ring; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != ring) continue;
+                    for (int dy = -1; dy <= 6 && lights.size() < 20; dy++) {
+                        pos.set(px + dx, py + dy, pz + dz);
+                        if (world.getBlockState(pos).getLuminance() >= 10) {
+                            lights.add(new Vec3d(px + dx + 0.5, py + dy + 0.5, pz + dz + 0.5));
+                        }
+                    }
+                }
+            }
         }
     }
 
+    /** Лужи стоят на одних и тех же местах: пятна по несколько блоков */
+    private static boolean puddle(int x, int z) {
+        double n = Math.sin(x * 0.41 + z * 0.17) + Math.sin(z * 0.53 - x * 0.23) + Math.sin((x + z) * 0.29 + 1.7);
+        return n > 0.55;
+    }
+
     /** Соседние клетки на одной высоте склеиваем в полоски, чтобы рисовать меньше */
-    private static void buildCover(ClientWorld world, ClientPlayerEntity p) {
+    private static void buildCover(ClientWorld world, ClientPlayerEntity p, boolean wet) {
         long time = world.getTimeOfDay() % 24000;
         boolean night = time > 13000 && time < 23000;
         BlockPos.Mutable pos = new BlockPos.Mutable();
@@ -129,9 +178,11 @@ public final class Weather {
             int start = 0;
             double runY = Double.NaN;
             int runLight = 0;
+            boolean runPuddle = false;
             for (int dx = 0; dx <= SIZE; dx++) {
                 double y = Double.NaN;
                 int light = 0;
+                boolean pool = wet && puddle(originX + dx, originZ + dz);
                 if (dx < SIZE && (dx - RADIUS) * (dx - RADIUS) + (dz - RADIUS) * (dz - RADIUS) <= RADIUS * RADIUS) {
                     int top = roof[dz * SIZE + dx];
                     if (Math.abs(top - p.getY()) < 24) {
@@ -149,17 +200,35 @@ public final class Weather {
                         light = Math.min(3, bright / 4);
                     }
                 }
-                boolean same = y == runY && light == runLight;
+                if (dx < SIZE) surface[dz * SIZE + dx] = y;
+                // мокрые полоски короткие, чтобы блеск менялся с расстоянием плавно
+                boolean same = y == runY && light == runLight && pool == runPuddle && !(wet && dx - start >= 3);
                 if (!same) {
                     if (!Double.isNaN(runY)) {
-                        cover.add(new Snow(originX + start, originX + dx, originZ + dz, runY + 0.025, runLight));
+                        add(new Snow(originX + start, originX + dx, originZ + dz, originZ + dz + 1,
+                                runY + (wet ? 0.012 : 0.025), runLight, runPuddle), wet);
                     }
                     start = dx;
                     runY = y;
                     runLight = light;
+                    runPuddle = pool;
                 }
             }
         }
+    }
+
+    /** Такую же полоску из соседнего ряда не добавляем, а растягиваем */
+    private static void add(Snow next, boolean wet) {
+        for (int i = cover.size() - 1; i >= 0 && i >= cover.size() - 48; i--) {
+            Snow s = cover.get(i);
+            if (s.z2() == next.z1() && s.x1() == next.x1() && s.x2() == next.x2() && s.y() == next.y()
+                    && s.light() == next.light() && s.puddle() == next.puddle()
+                    && !(wet && s.z2() - s.z1() >= 3)) {
+                cover.set(i, new Snow(s.x1(), s.x2(), s.z1(), next.z2(), s.y(), s.light(), s.puddle()));
+                return;
+            }
+        }
+        cover.add(next);
     }
 
     private static double roofAt(double x, double z) {
@@ -179,10 +248,13 @@ public final class Weather {
         Vec3d eye = mc.player.getCameraPosVec(tickDelta);
         double time = System.currentTimeMillis() % 3_600_000L / 1000.0;
         int amount = Config.Module.WEATHER.value("amount");
+        if (snowGround()) {
+            drawCover();
+            sparkles(eye, time);
+        } else if (wet()) drawWet(mc.world, eye, time);
         if (Config.Module.WEATHER.value("type") == 3) {
-            if (Config.Module.WEATHER.flag("ground")) drawCover();
-            snow(eye, time, FLAKES * amount / 100);
-        } else {
+            snow(eye, time, amount);
+        } else if (Config.Module.WEATHER.value("type") != 0) {
             rain(eye, time, DROPS * amount / 100);
             drawBolt();
         }
@@ -203,28 +275,174 @@ public final class Weather {
         }
     }
 
-    private static void snow(Vec3d eye, double time, int count) {
+    /**
+     * Основной снегопад делают обычные частицы игры: она рисует их сотнями почти без нагрузки.
+     * Появляются над головой вокруг тебя и только под открытым небом
+     */
+    private static void flurry(MinecraftClient mc) {
+        ClientPlayerEntity p = mc.player;
+        scan(mc.world, p);
+        int count = Math.max(2, Config.Module.WEATHER.value("amount") / 7);
         for (int i = 0; i < count; i++) {
-            float[] s = SEEDS[i];
-            double sway = Math.sin(time * (0.7 + s[3]) + s[2] * 40) * 0.35;
-            double x = wrap(s[0] * BOX + sway, eye.x, BOX);
-            double z = wrap(s[1] * BOX + Math.cos(time * 0.8 + s[0] * 30) * 0.3, eye.z, BOX);
-            double y = wrap(s[2] * TALL - time * (0.9 + 0.8 * s[3]), eye.y + 3, TALL);
+            double x = p.getX() + FLURRY.nextDouble() * 24 - 12, z = p.getZ() + FLURRY.nextDouble() * 24 - 12;
+            double y = p.getY() + 2 + FLURRY.nextDouble() * 7;
             if (y <= roofAt(x, z)) continue;
-            Vec3d at = new Vec3d(x, y, z);
-            double distance = Math.sqrt(at.squaredDistanceTo(eye));
-            if (distance < 0.7) continue;
-            float size = (float) Math.max(2, Math.min(9, 22 / distance)) * (0.7f + 0.6f * s[3]);
-            GizmoDrawing.point(at, 0xE6FFFFFF, size);
+            mc.world.addParticleClient(ParticleTypes.SNOWFLAKE, x, y, z, 0.015, -0.045, 0.008);
         }
     }
 
+    private static final Random FLURRY = new Random();
+
+    /** Немного красивых крупных снежинок рядом: шесть лучей, медленно крутятся */
+    private static void snow(Vec3d eye, double time, int amount) {
+        for (int i = 0; i < 24 * amount / 100 + 6; i++) {
+            Vec3d at = flake(eye, time, i, 14);
+            if (at == null) continue;
+            double distance = Math.sqrt(at.squaredDistanceTo(eye));
+            if (distance < 1.2 || distance > 7) continue;
+            float[] s = SEEDS[i];
+            double radius = 0.035 + 0.03 * s[3];
+            double turn = time * (0.6 + s[2]) + i;
+            double dx = eye.x - at.x, dz = eye.z - at.z, flat = Math.max(0.001, Math.sqrt(dx * dx + dz * dz));
+            Vec3d side = new Vec3d(-dz / flat, 0, dx / flat);
+            int color = Draw.alpha(0xF2F8FF, (int) (235 * Math.min(1, (7 - distance) / 2)));
+            for (int ray = 0; ray < 3; ray++) {
+                double a = turn + Math.PI * ray / 3;
+                Vec3d arm = side.multiply(Math.cos(a) * radius).add(0, Math.sin(a) * radius, 0);
+                WorldFx.line(at.subtract(arm), at.add(arm), color, 1.6f);
+            }
+        }
+        // мягкие дальние хлопья
+        for (int i = 40; i < 40 + 70 * amount / 100; i++) {
+            Vec3d at = flake(eye, time, i, BOX);
+            if (at == null) continue;
+            double distance = Math.sqrt(at.squaredDistanceTo(eye));
+            if (distance < 3) continue;
+            GizmoDrawing.point(at, 0xB4FFFFFF, (float) Math.max(2, Math.min(5, 26 / distance)));
+        }
+    }
+
+    private static Vec3d flake(Vec3d eye, double time, int i, double box) {
+        float[] s = SEEDS[i];
+        double sway = Math.sin(time * (0.7 + s[3]) + s[2] * 40) * 0.35;
+        double x = wrap(s[0] * box + sway, eye.x, box);
+        double z = wrap(s[1] * box + Math.cos(time * 0.8 + s[0] * 30) * 0.3, eye.z, box);
+        double y = wrap(s[2] * TALL - time * (0.8 + 0.7 * s[3]), eye.y + 3, TALL);
+        return y <= roofAt(x, z) ? null : new Vec3d(x, y, z);
+    }
+
+    /** Искорки на снегу */
+    private static void sparkles(Vec3d eye, double time) {
+        for (int i = 0; i < 28; i++) {
+            float[] s = SEEDS[100 + i];
+            double shine = Math.sin(time * (1.4 + s[3]) + s[2] * 50);
+            if (shine < 0.6) continue;
+            double x = wrap(s[0] * 18, eye.x, 18), z = wrap(s[1] * 18, eye.z, 18);
+            double y = surfaceAt(x, z);
+            if (Double.isNaN(y) || y >= eye.y) continue;
+            GizmoDrawing.point(new Vec3d(x, y + 0.05, z), Draw.alpha(0xFFFFFF, (int) (600 * (shine - 0.6))), 3.5f);
+        }
+    }
+
+    /** Снежный покров: мягкий белый с голубоватой тенью, ночью темнее */
     private static void drawCover() {
-        int[] shades = {0x7D8594, 0xA9B2C2, 0xD3DCEA, 0xF4F8FF};
+        int[] shades = {0x808BA6, 0xAFBCD6, 0xDCE6F7, 0xF7FAFF};
         for (Snow s : cover) {
-            WorldFx.quad(new Vec3d(s.x1(), s.y(), s.z()), new Vec3d(s.x1(), s.y(), s.z() + 1),
-                    new Vec3d(s.x2(), s.y(), s.z() + 1), new Vec3d(s.x2(), s.y(), s.z()),
+            WorldFx.quad(new Vec3d(s.x1(), s.y(), s.z1()), new Vec3d(s.x1(), s.y(), s.z2()),
+                    new Vec3d(s.x2(), s.y(), s.z2()), new Vec3d(s.x2(), s.y(), s.z1()),
                     Draw.alpha(shades[s.light()], 238));
+        }
+    }
+
+    /**
+     * Мокрый пол: прозрачная плёнка, в которой чем дальше, тем сильнее виден цвет неба,
+     * как у стекла. Это имитация: настоящие отражения мира умеют только шейдеры
+     */
+    private static void drawWet(ClientWorld world, Vec3d eye, double time) {
+        float gloss = Config.Module.WEATHER.value("gloss") / 100f;
+        long hour = world.getTimeOfDay() % 24000;
+        int sky = hour > 13000 && hour < 23000 ? 0x36447A : 0x9AA8E0;
+        for (Snow s : cover) {
+            double height = eye.y - s.y();
+            if (height <= 0) continue;
+            double dx = (s.x1() + s.x2()) / 2.0 - eye.x, dz = (s.z1() + s.z2()) / 2.0 - eye.z;
+            double far = Math.sqrt(dx * dx + dz * dz);
+            double flat = far / (far + height * 2.5);
+            double shine = flat * flat * (s.puddle() ? 1 : 0.55);
+            // по лужам медленно бежит блик
+            if (s.puddle()) shine += 0.07 * Math.max(0, Math.sin(s.x1() * 0.7 + s.z1() * 0.45 + time * 1.3));
+            int color = blend(0x101A30, sky, Math.min(1, shine * 1.4));
+            double alpha = gloss * ((s.puddle() ? 85 : 45) + 130 * Math.min(1, shine));
+            WorldFx.quad(new Vec3d(s.x1(), s.y(), s.z1()), new Vec3d(s.x1(), s.y(), s.z2()),
+                    new Vec3d(s.x2(), s.y(), s.z2()), new Vec3d(s.x2(), s.y(), s.z1()),
+                    Draw.alpha(color, (int) Math.min(215, alpha)));
+        }
+        for (Vec3d light : lights) streak(light, eye, time, gloss);
+        int type = Config.Module.WEATHER.value("type");
+        if (type == 1 || type == 2) ripples(eye, time);
+    }
+
+    private static int blend(int a, int b, double part) {
+        int out = 0;
+        for (int shift = 0; shift < 24; shift += 8) {
+            int from = a >> shift & 255, to = b >> shift & 255;
+            out |= (int) (from + (to - from) * part) << shift;
+        }
+        return out;
+    }
+
+    private static double surfaceAt(double x, double z) {
+        int dx = MathHelper.floor(x) - originX, dz = MathHelper.floor(z) - originZ;
+        return dx < 0 || dz < 0 || dx >= SIZE || dz >= SIZE ? Double.NaN : surface[dz * SIZE + dx];
+    }
+
+    /** Отражение лампы: вытянутое пятно там, где его было бы видно в ровном зеркале */
+    private static void streak(Vec3d light, Vec3d eye, double time, float gloss) {
+        double floor = surfaceAt(eye.x, eye.z);
+        if (Double.isNaN(floor) || floor >= eye.y) return;
+        double above = light.y - floor, mine = eye.y - floor;
+        if (above <= 0) return;
+        double part = mine / (mine + above);
+        double x = eye.x + (light.x - eye.x) * part, z = eye.z + (light.z - eye.z) * part;
+        double ax = light.x - eye.x, az = light.z - eye.z;
+        double length = Math.sqrt(ax * ax + az * az);
+        if (length < 0.3) return;
+        ax /= length;
+        az /= length;
+        // кусочками: каждый лежит на своём блоке и чуть дрожит, как на воде
+        for (int i = -5; i <= 5; i++) {
+            double px = x + ax * i * 0.24, pz = z + az * i * 0.24;
+            double y = surfaceAt(px, pz);
+            if (Double.isNaN(y) || Math.abs(y - floor) > 0.6) continue;
+            double fade = 1 - Math.abs(i) / 6.0;
+            double wobble = Math.sin(time * 2.4 + i * 1.7 + light.x) * 0.05;
+            double wide = 0.2 * fade + 0.04;
+            Vec3d middle = new Vec3d(px - az * wobble, y + 0.02, pz + ax * wobble);
+            Vec3d front = middle.add(ax * 0.1, 0, az * 0.1), back = middle.add(-ax * 0.1, 0, -az * 0.1);
+            Vec3d one = middle.add(-az * wide, 0, ax * wide), two = middle.add(az * wide, 0, -ax * wide);
+            WorldFx.quad(front, one, back, two, Draw.alpha(0xFFC477, (int) (170 * gloss * fade)));
+        }
+    }
+
+    /** Круги от капель на мокром полу */
+    private static void ripples(Vec3d eye, double time) {
+        for (int i = 0; i < 26; i++) {
+            float[] s = SEEDS[i];
+            double life = time * (1.1 + s[3] * 0.6) + s[2];
+            double age = life - Math.floor(life);
+            double turn = Math.floor(life) * 0.618;
+            double x = wrap((s[0] + turn) * 14, eye.x, 14), z = wrap((s[1] + turn * 1.37) * 14, eye.z, 14);
+            double y = surfaceAt(x, z);
+            if (Double.isNaN(y) || y >= eye.y) continue;
+            double radius = 0.04 + age * 0.28;
+            int color = Draw.alpha(0xD6E4FF, (int) (150 * (1 - age)));
+            Vec3d previous = new Vec3d(x + radius, y + 0.025, z);
+            for (int k = 1; k <= 10; k++) {
+                double a = Math.PI * 2 * k / 10;
+                Vec3d next = new Vec3d(x + Math.cos(a) * radius, y + 0.025, z + Math.sin(a) * radius);
+                WorldFx.line(previous, next, color, 1.2f);
+                previous = next;
+            }
         }
     }
 

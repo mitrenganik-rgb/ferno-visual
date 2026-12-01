@@ -23,8 +23,9 @@ public final class ModelsButton {
         if (hover) {
             String hint = opened ? "Назад в меню" : "Модели";
             int w = Draw.width(hint) + 14;
-            Draw.round(c, center + SIZE / 2 + 6, Y + 9, w, 16, 7, 0xE015171D);
-            Draw.text(c, hint, center + SIZE / 2 + 13, Y + 12, 0xFFFFFFFF);
+            // подсказка слева, справа стоит кнопка друзей
+            Draw.round(c, center - SIZE / 2 - 6 - w, Y + 9, w, 16, 7, 0xE015171D);
+            Draw.text(c, hint, center - SIZE / 2 + 1 - w, Y + 12, 0xFFFFFFFF);
         }
     }
 }

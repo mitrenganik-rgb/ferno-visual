@@ -7,15 +7,19 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.RotationAxis;
+import java.util.function.Consumer;
 
 /** Knives: меч в твоей руке выглядит как нож. Сам предмет не меняется, сервер этого не видит */
 public final class Knives {
-    private static final String[] MODELS = {"karambit", "butterfly", "bayonet", "kukri", "tanto"};
-    private static final long TRICK = 900;
+    private static final String[] MODELS = {"karambit", "butterfly", "bayonet", "kukri", "tanto", "daggers"};
+    private static final int DAGGERS = 5;
+    private static final String[] PARTS = {"butterfly_handle_a", "butterfly_blade", "butterfly_handle_b"};
 
     private static ItemStack lastSource, lastCopy;
+    private static ItemStack[] parts;
     private static int lastKnife = -1;
     private static long trickStart;
+    private static boolean inspecting;
     private static boolean keyWasDown;
     private static int lastSlot = -1;
     private static boolean heldSword;
@@ -31,55 +35,118 @@ public final class Knives {
         if (stack != lastSource || knife != lastKnife) {
             lastSource = stack;
             lastKnife = knife;
-            lastCopy = stack.copy();
-            lastCopy.set(DataComponentTypes.ITEM_MODEL, Identifier.of("fernovisual", "knife_" + MODELS[knife]));
+            lastCopy = withModel(stack, MODELS[knife]);
+            parts = null;
         }
         return lastCopy;
+    }
+
+    private static ItemStack withModel(ItemStack stack, String model) {
+        ItemStack copy = stack.copy();
+        copy.set(DataComponentTypes.ITEM_MODEL, Identifier.of("fernovisual", "knife_" + model));
+        return copy;
+    }
+
+    private static void start(boolean inspect) {
+        trickStart = System.currentTimeMillis();
+        inspecting = inspect;
     }
 
     public static void tick(MinecraftClient mc) {
         boolean sword = isKnife(mc.player.getMainHandStack());
         int slot = mc.player.getInventory().getSelectedSlot();
-        if (sword && (!heldSword || slot != lastSlot) && Config.Module.KNIVES.flag("equip")) {
-            trickStart = System.currentTimeMillis();
-        }
+        if (sword && (!heldSword || slot != lastSlot) && Config.Module.KNIVES.flag("equip")) start(false);
         heldSword = sword;
         lastSlot = slot;
 
         boolean down = Keys.down(Config.Module.KNIVES.value("inspect"));
-        if (down && !keyWasDown && sword && mc.currentScreen == null) trickStart = System.currentTimeMillis();
+        if (down && !keyWasDown && sword && mc.currentScreen == null) start(true);
         keyWasDown = down;
         // прочность и зачарования могли измениться: раз в секунду делаем новую копию
         if (mc.player.age % 20 == 0) lastSource = null;
     }
 
-    /** Поворачиваем нож вокруг руки. side: 1 правая рука, -1 левая */
-    public static void animate(MatrixStack matrices, float side) {
+    /** Где мы в анимации: от 0 до 1, или -1, если она не идёт */
+    private static float progress() {
+        long length = KnifeMoves.length(Config.Module.KNIVES.value("knife"), inspecting);
         long passed = System.currentTimeMillis() - trickStart;
-        if (passed >= TRICK) return;
-        float t = passed / (float) TRICK;
-        float smooth = t * t * (3 - 2 * t);
-        float arc = (float) Math.sin(Math.PI * t);
-        matrices.translate(side * 0.56f, -0.42f, -0.72f);
-        switch (Config.Module.KNIVES.value("knife")) {
-            case 0 -> // керамбит крутится на пальце
-                    matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * 720 * smooth));
-            case 1 -> { // бабочка раскрывается
-                matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(720 * smooth));
-                matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * 25 * (float) Math.sin(t * 18) * arc));
-            }
-            case 2 -> { // штык-нож осматриваем с двух сторон
-                matrices.translate(-side * 0.22f * arc, 0.1f * arc, 0);
-                matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * 150 * (float) Math.sin(t * Math.PI * 2) * 0.6f));
-                matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * 35 * arc));
-            }
-            case 3 -> { // кукри подбрасываем
-                matrices.translate(0, 0.45f * arc, 0);
-                matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(-side * 360 * smooth));
-            }
-            default -> // танто: оборот вокруг рукояти
-                    matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * 360 * smooth));
+        return passed >= length ? -1 : passed / (float) length;
+    }
+
+    /** Движение всей руки с ножом. side: 1 правая рука, -1 левая. Удар прерывает анимацию */
+    public static void animate(MatrixStack matrices, float side, float swing) {
+        if (swing > 0.01f && System.currentTimeMillis() - trickStart > 250) trickStart = 0;
+        // тычковыми ножами бьют прямым выпадом вперёд
+        if (Config.Module.KNIVES.value("knife") == DAGGERS && swing > 0) {
+            float jab = (float) Math.sin(Math.PI * Math.min(1, swing * 1.25));
+            matrices.translate(-side * 0.14f * jab, 0.05f * jab, -0.34f * jab);
         }
+        float t = progress();
+        if (t < 0) return;
+        float[] p = KnifeMoves.hand(Config.Module.KNIVES.value("knife"), inspecting, t);
+        // x, y, z, наклон, поворот, крен
+        matrices.translate(side * p[0], p[1], p[2]);
+        matrices.translate(side * 0.56f, -0.42f, -0.72f);
+        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(p[3]));
+        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * p[4]));
+        matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * p[5]));
         matrices.translate(-side * 0.56f, 0.42f, 0.72f);
+    }
+
+    /**
+     * Рисуем нож во время анимации: керамбит крутится вокруг кольца, у бабочки отдельно
+     * двигаются клинок и вторая рукоять. draw рисует один предмет обычным способом игры
+     */
+    public static void draw(ItemStack stack, MatrixStack matrices, float side, Consumer<ItemStack> draw) {
+        one(stack, matrices, side, draw);
+        // тычковых ножей два: второй во второй руке, если она пустая
+        var player = MinecraftClient.getInstance().player;
+        if (stack == lastCopy && lastKnife == DAGGERS && Config.Module.KNIVES.active() && player != null
+                && player.getOffHandStack().isEmpty()) {
+            matrices.push();
+            matrices.translate(-side * 1.12f, 0, 0);
+            one(stack, matrices, side, draw);
+            matrices.pop();
+        }
+    }
+
+    private static void one(ItemStack stack, MatrixStack matrices, float side, Consumer<ItemStack> draw) {
+        float t = stack == lastCopy && Config.Module.KNIVES.active() ? progress() : -1;
+        if (t < 0) {
+            draw.accept(stack);
+            return;
+        }
+        int knife = lastKnife;
+        if (knife == 1) {
+            if (parts == null) {
+                parts = new ItemStack[PARTS.length];
+                for (int i = 0; i < PARTS.length; i++) parts[i] = withModel(lastCopy, PARTS[i]);
+            }
+            float[] angles = KnifeMoves.butterfly(inspecting, t);
+            matrices.push();
+            draw.accept(parts[0]);
+            around(matrices, side, KnifeMoves.PIVOT_A, angles[0]);
+            draw.accept(parts[1]);
+            around(matrices, side, KnifeMoves.PIVOT_B, angles[1]);
+            draw.accept(parts[2]);
+            matrices.pop();
+            return;
+        }
+        matrices.push();
+        around(matrices, side, KnifeMoves.spinPivot(knife), KnifeMoves.spin(knife, inspecting, t));
+        draw.accept(stack);
+        matrices.pop();
+    }
+
+    /** Поворот в плоскости ножа вокруг точки его модели */
+    private static void around(MatrixStack matrices, float side, float[] point, float degrees) {
+        float[] at = KnifeMoves.inHand(point[0], point[1], side);
+        matrices.translate(at[0], at[1], at[2]);
+        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-80));
+        matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(25));
+        matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(degrees));
+        matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(-25));
+        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(80));
+        matrices.translate(-at[0], -at[1], -at[2]);
     }
 }

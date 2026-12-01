@@ -109,30 +109,27 @@ public final class Tex {
     }
 
     private static NativeImage resize(int[][] src, int w, int h) {
-        int sh = src.length, sw = src[0].length;
+        int[][] data = Resample.resize(src, w, h);
         NativeImage out = new NativeImage(w, h, false);
         for (int y = 0; y < h; y++) {
-            int y0 = y * sh / h, y1 = Math.max(y0 + 1, (y + 1) * sh / h);
-            for (int x = 0; x < w; x++) {
-                int x0 = x * sw / w, x1 = Math.max(x0 + 1, (x + 1) * sw / w);
-                long a = 0, r = 0, g = 0, b = 0;
-                for (int j = y0; j < y1; j++) {
-                    for (int i = x0; i < x1; i++) {
-                        int c = src[j][i];
-                        int ca = c >>> 24;
-                        a += ca;
-                        r += ((c >> 16) & 255) * ca;
-                        g += ((c >> 8) & 255) * ca;
-                        b += (c & 255) * ca;
-                    }
-                }
-                int n = (y1 - y0) * (x1 - x0);
-                int color = a == 0 ? 0
-                        : (int) (((a / n) << 24) | ((r / a) << 16) | ((g / a) << 8) | (b / a));
-                out.setColorArgb(x, y, color);
-            }
+            for (int x = 0; x < w; x++) out.setColorArgb(x, y, data[y][x]);
         }
         return out;
+    }
+
+    /** Кусок картинки из мода (одна буква), сразу нужного размера */
+    public static Sprite region(String path, int sx, int sy, int sw, int sh, int w, int h) {
+        String key = path + "@" + sx + "," + sy + ":" + w + "x" + h;
+        if (cache.containsKey(key)) return cache.get(key);
+        int[][] src = source(path);
+        Sprite s = null;
+        if (src != null && sy + sh <= src.length && sx + sw <= src[0].length) {
+            int[][] part = new int[sh][];
+            for (int y = 0; y < sh; y++) part[y] = java.util.Arrays.copyOfRange(src[sy + y], sx, sx + sw);
+            s = register(resize(part, w, h), w, h);
+        }
+        cache.put(key, s);
+        return s;
     }
 
     /** Свои обои пользователя из папки config. null, если файла нет */

@@ -1,6 +1,8 @@
 package dev.ferno.visual.mixin;
 
 import dev.ferno.visual.Cape;
+import dev.ferno.visual.Draw;
+import dev.ferno.visual.Features;
 import dev.ferno.visual.Friends;
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
 import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
@@ -19,6 +21,9 @@ public class PlayerRendererMixin {
                             CallbackInfo info) {
         state.displayName = Friends.paint(state.displayName);
         state.playerName = Friends.paint(state.playerName);
+        if (Features.isBot(entity)) {
+            state.displayName = Draw.styled(Features.botLabel());
+        }
         Cape.apply(state);
     }
 }

@@ -2,7 +2,9 @@ package dev.ferno.visual;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.equipment.EquipmentAssetKeys;
+import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.util.Identifier;
 import java.util.HashMap;
@@ -32,12 +34,14 @@ public final class Tints {
     }
 
     /** Светлая копия той же брони: рисунок обычный, а любой цвет виден таким, какой он есть */
-    public static RegistryKey<?> asset(RegistryKey<?> original) {
+    public static RegistryKey<?> asset(RegistryKey<?> original, ItemStack stack) {
         if (armor == 0) return original;
         Identifier id = original.getValue();
-        // для незнакомой брони с сервера берём простую белую заготовку
-        String name = id.getNamespace().equals("minecraft") && ArmorTextures.ready(id.getPath())
-                ? "tint_" + id.getPath() : "tint";
+        // у брони с сервера часто своя модель: тогда рисунок берём по самому предмету,
+        // чтобы на других игроках была такая же пиксельная броня, а не плоская заливка
+        String material = id.getNamespace().equals("minecraft") && ArmorTextures.ready(id.getPath())
+                ? id.getPath() : ArmorMaterialName.of(Registries.ITEM.getId(stack.getItem()).getPath());
+        String name = ArmorTextures.ready(material) ? "tint_" + material : "tint";
         return keys.computeIfAbsent(name,
                 n -> RegistryKey.of(EquipmentAssetKeys.REGISTRY_KEY, Identifier.of("fernovisual", n)));
     }

@@ -53,7 +53,7 @@ public final class Config {
                 choice("style", "Эффект", 0, "Огненный столб", "Души", "Тотем", "Сердца"),
                 toggle("sound", "Звук", true)),
         TARGETESP("Target ESP", Tab.VISUAL, false, "Метка на цели, по которой ты бьёшь. Не видно сквозь стены",
-                choice("style", "Вид", 0, "Кольцо", "Призраки", "Кристаллы", "Прицел", "Спираль", "Корона"),
+                choice("style", "Вид", 6, "Кольцо", "Призраки", "Кристаллы", "Прицел", "Спираль", "Корона", "Волна", "Орбиты"),
                 choice("color", "Цвет", 0, TINTS),
                 slider("time", "Держится", 4, 1, 10, " с")),
         CAMERA("Camera tweaks", Tab.VISUAL, false, "Соотношение сторон, свободный обзор, туман",
@@ -69,6 +69,14 @@ public final class Config {
                 toggle("effects", "Плохие эффекты (не на FunTime)", true),
                 toggle("glow", "Свечение (явная пыль)", true)),
 
+        ENTITYESP("Entity ESP", Tab.VISUAL, false,
+                "Рамки на тех, кого ты видишь. Сквозь стены не показывает. На FunTime выключен",
+                choice("style", "Вид", 0, "Уголки", "Коробка", "Круг под ногами"),
+                choice("color", "Цвет", 0, TINTS),
+                toggle("players", "Игроки", true),
+                toggle("mobs", "Мобы", true),
+                toggle("items", "Вещи на земле", false),
+                slider("range", "Дальность", 32, 8, 48, " бл.")),
         XRAY("X-Ray", Tab.VISUAL, false, "Скелет поверх тех, кого ты и так видишь. За стенами не показывает",
                 choice("style", "Вид", 0, "Кости", "Неон", "Голограмма"),
                 choice("color", "Цвет", 0, TINTS),
@@ -96,9 +104,23 @@ public final class Config {
                 toggle("self", "И на тебе", true),
                 action("test", "Проверить на себе")),
         KNIVES("Knives", Tab.VISUAL, false, "Ножи вместо мечей в руке. Видишь только ты",
-                choice("knife", "Нож", 0, "Керамбит", "Бабочка", "Штык-нож", "Кукри", "Танто"),
-                key("inspect", "Трюк с ножом", 86),
-                toggle("equip", "Трюк, когда достаёшь", true)),
+                choice("knife", "Нож", 0, "Керамбит", "Бабочка", "Штык-нож", "Кукри", "Танто", "Тычки"),
+                key("inspect", "Осмотреть нож", 86),
+                toggle("equip", "Анимация, когда достаёшь", true)),
+        HANDANIM("Hand animation", Tab.VISUAL, false, "Своё движение руки при ударе",
+                choice("style", "Вид", 0, "Свайп", "Выпад", "Оборот", "Рубящий", "Спокойный"),
+                slider("power", "Сила", 100, 40, 150, "%")),
+        PARTICLES("Particles", Tab.VISUAL, false, "Частицы вокруг тебя. Вплотную к лицу не появляются",
+                choice("style", "Вид", 0, "Светлячки", "Сердца", "Звёзды", "Снежинки", "Листья"),
+                choice("color", "Цвет", 0, "Свой", "Красный", "Белый", "Чёрный", "Голубой", "Зелёный", "Розовый", "Жёлтый"),
+                slider("amount", "Количество", 80, 20, 200, ""),
+                slider("size", "Размер", 100, 50, 180, "%")),
+        BLOOD("Blood", Tab.VISUAL, false, "Маленькие капельки, когда ты бьёшь",
+                slider("amount", "Сколько капель", 14, 5, 30, "")),
+        ANIMATIONS("Animations", Tab.VISUAL, false, "Плавные чат, таб и хотбар",
+                toggle("tab", "Таб выезжает сверху", true),
+                toggle("chat", "Новые сообщения всплывают", true),
+                toggle("hotbar", "Рамка в хотбаре едет", true)),
         ENCHANT("Enchant glint", Tab.VISUAL, false, "Цвет блеска зачарованных вещей",
                 choice("color", "Цвет", 0, "Клиента", "Красный", "Белый", "Голубой", "Зелёный", "Розовый",
                         "Жёлтый", "Радуга")),
@@ -115,7 +137,9 @@ public final class Config {
         WEATHER("Weather", Tab.VISUAL, false, "Своя погода на твоём экране. На сервере она не меняется",
                 choice("type", "Погода", 3, "Ясно", "Дождь", "Гроза", "Снег"),
                 slider("amount", "Сколько осадков", 70, 20, 100, "%"),
-                toggle("ground", "Снег на земле", true)),
+                toggle("ground", "Снег на земле", true),
+                toggle("glass", "Мокрый пол, как стекло", true),
+                slider("gloss", "Сила блеска", 60, 20, 100, "%")),
         SEEINVIS("See invisible", Tab.VISUAL, false, "Невидимые видны полупрозрачными. Только в одиночной игре"),
 
         // HUD
@@ -134,6 +158,9 @@ public final class Config {
         ARMOR("Armor HUD", Tab.HUD, false, "Броня и её прочность",
                 toggle("percent", "Прочность в процентах", true),
                 toggle("vertical", "Столбиком", false)),
+        HOTBAR("Hotbar", Tab.HUD, false, "Красивый хотбар вместо обычного"),
+        ENEMYARMOR("Armor durability", Tab.HUD, false,
+                "Прочность брони игрока, на которого смотришь или кого бьёшь. На FunTime выключен"),
         TOTEMS("Totem bar", Tab.HUD, false, "Сколько тотемов в инвентаре",
                 toggle("zero", "Показывать, когда 0", true)),
         COOLDOWNS("Cooldowns HUD", Tab.HUD, false, "Перезарядка предметов из твоего инвентаря"),
@@ -149,7 +176,9 @@ public final class Config {
         // Utilities
         AUTOSWAP("Auto swap", Tab.UTILITIES, false, "Кнопка из bind меняет тотем и сферу в левой руке"),
         FAKEPLAYER("Fake Player", Tab.UTILITIES, false, "Тренировочный бот. Видишь его только ты",
-                toggle("armor", "Копировать твою броню", true),
+                choice("gear", "Броня", 0, "Незерит", "Как у тебя", "Без брони"),
+                slider("prot", "Защита на броне", 4, 0, 4, ""),
+                toggle("totem", "Тотем в левой руке", true),
                 action("move", "Переставить ко мне")),
         SCROLLER("Item scroller", Tab.UTILITIES, false, "Быстро перекладывает предметы. На FunTime выключен",
                 toggle("wheel", "Shift + колесо мыши", true),
@@ -186,7 +215,10 @@ public final class Config {
         FTHELPER("FT Helper", Tab.UTILITIES, false, "Зоны предметов FunTime. Размеры примерные: проверь в игре и подстрой. Сам ничего не нажимает",
                 toggle("ring", "Показывать зону предмета", true),
                 slider("trap", "Трапка: сторона куба", 5, 3, 11, " бл."),
-                slider("plast", "Пласт: радиус (примерно)", 3, 1, 15, " бл."),
+                slider("plastw", "Пласт: ширина (примерно)", 5, 1, 11, " бл."),
+                slider("plasth", "Пласт: высота (примерно)", 5, 1, 11, " бл."),
+                slider("plastt", "Пласт: толщина (примерно)", 1, 1, 4, " бл."),
+                slider("plastd", "Пласт: как далеко (примерно)", 3, 1, 12, " бл."),
                 slider("disor", "Дезориентация (примерно)", 10, 2, 30, " бл."),
                 slider("dust", "Явная пыль (примерно)", 10, 2, 30, " бл."),
                 slider("aura", "Божья аура (примерно)", 3, 1, 20, " бл."),
@@ -197,7 +229,8 @@ public final class Config {
         PREDICT("Predictions", Tab.UTILITIES, false, "Линия полёта и круг в точке падения",
                 toggle("players", "Красная на игроке (не на FunTime)", true),
                 choice("color", "Цвет", 0, TINTS),
-                slider("width", "Толщина линии", 3, 1, 6, "")),
+                slider("width", "Толщина линии", 3, 1, 6, ""),
+                choice("trail", "След за брошенным", 0, "Нет", "Мороз", "Искры", "Радиация")),
         OPTIMIZE("Оптимизация", Tab.UTILITIES, false, "Больше FPS. Выключишь, и настройки графики вернутся",
                 choice("level", "Режим", 0, "Баланс", "Максимум FPS"),
                 toggle("particles", "Меньше частиц", true),
@@ -212,6 +245,10 @@ public final class Config {
                 "Твой удар по другу из .friend add не проходит. Взмах мечом по толпе всё равно может задеть"),
 
         // Cosmetic
+        PHOENIX("Крылья феникса", Tab.COSMETIC, false, "Огненные крылья. Видны только тебе (F5)",
+                slider("size", "Размер", 100, 60, 160, "%"),
+                slider("speed", "Скорость взмаха", 100, 30, 220, "%"),
+                toggle("embers", "Искры", true)),
         WINGS("Крылья", Tab.COSMETIC, false, "Видны только тебе (F5)",
                 choice("style", "Вид", 0, "Огненные", "Ангел", "Дракон"),
                 choice("color", "Цвет", 0, TINTS),
@@ -228,8 +265,10 @@ public final class Config {
                 toggle("garland", "Гирлянда", true),
                 toggle("gifts", "Подарки вокруг", true),
                 toggle("flakes", "Снежинки вокруг", true)),
-        PATRIK("Patrik", Tab.COSMETIC, false, "Заяц-питомец. Виден только тебе",
-                toggle("name", "Имя над головой", true));
+        PATRIK("Питомцы", Tab.COSMETIC, false, "Идёт или летит за тобой. Виден только тебе, бить не мешает",
+                choice("kind", "Кто", 0, Pets.NAMES),
+                toggle("name", "Имя над головой", true),
+                toggle("combat", "Прятать во время боя", true));
 
         public final String title;
         public final Tab tab;
@@ -264,9 +303,9 @@ public final class Config {
 
         /** Эти функции есть в списке запретов FunTime, поэтому там они не работают */
         public boolean blockedOnFuntime() {
-            return this == AUTOSWAP || this == COOLDOWNS || this == TARGETESP || this == XRAY
+            return this == AUTOSWAP || this == COOLDOWNS || this == TARGETESP || this == XRAY || this == ENTITYESP
                     || this == PLAYERNEAR || this == SHULKER || this == AUCHELPER || this == SCROLLER
-                    || this == AUTOLEAVE || this == USEPROGRESS || this == TARGETHUD;
+                    || this == AUTOLEAVE || this == USEPROGRESS || this == TARGETHUD || this == ENEMYARMOR;
         }
 
         /** Это было бы читом против других игроков, поэтому работает только в твоём одиночном мире */
@@ -301,7 +340,7 @@ public final class Config {
     /** Перетаскиваемые части HUD. Позиция хранится долей экрана; -1 значит место по умолчанию */
     public enum Element {
         WATERMARK, INFO, LIST, KEYS, CLOCK, ARMOR, TOTEMS, COOLDOWNS, HEALING, FTHELPER, PLAYERNEAR,
-        TNT, USEPROGRESS, FALL, HOTKEYS, TARGET;
+        TNT, USEPROGRESS, FALL, HOTKEYS, TARGET, ENEMYARMOR;
 
         public float x = -1;
         public float y = -1;
@@ -317,6 +356,10 @@ public final class Config {
     public static int menuScale = 100;     // 70..130 %
     public static int menuOpacity = 82;    // 30..100 %
     public static int wallpaper = 0;
+    /** Часы главного меню: шрифт, непрозрачность %, размер %, цвет */
+    public static int clockFont = 0, clockAlpha = 100, clockSize = 100, clockColor = 0;
+    public static final int[] CLOCK_COLORS = {0xFFFFFF, 0x101216, 0xBFDCFF, 0x8FD0FF, 0x7CFFB2, 0xFFE27A,
+            0xFF9D4D, 0xFF6B6B, 0xFF8FD0, 0xC59BFF};
     public static boolean customMenu = true;
     /** Звуки включения и выключения функций и их громкость, % */
     public static boolean sounds = true;
@@ -482,6 +525,10 @@ public final class Config {
         // с 1.8.0 список обоев новый, поэтому ключ другой: сначала стоит «Озеро»
         wallpaper = number(p, "wallpaper2", 0, 0, FernoMenu.OWN);
         customMenu = Boolean.parseBoolean(p.getProperty("customMenu", "true"));
+        clockFont = number(p, "clockFont", 0, 0, 4);
+        clockAlpha = number(p, "clockAlpha", 100, 20, 100);
+        clockSize = number(p, "clockSize", 100, 60, 150);
+        clockColor = number(p, "clockColor", 0, 0, CLOCK_COLORS.length - 1);
         sounds = Boolean.parseBoolean(p.getProperty("sounds", "true"));
         soundVolume = number(p, "soundVolume", 50, 10, 100);
         String cells = p.getProperty("crosshair", "");
@@ -514,6 +561,10 @@ public final class Config {
         p.setProperty("menuOpacity", String.valueOf(menuOpacity));
         p.setProperty("wallpaper2", String.valueOf(wallpaper));
         p.setProperty("customMenu", String.valueOf(customMenu));
+        p.setProperty("clockFont", String.valueOf(clockFont));
+        p.setProperty("clockAlpha", String.valueOf(clockAlpha));
+        p.setProperty("clockSize", String.valueOf(clockSize));
+        p.setProperty("clockColor", String.valueOf(clockColor));
         p.setProperty("sounds", String.valueOf(sounds));
         p.setProperty("soundVolume", String.valueOf(soundVolume));
         StringBuilder cells = new StringBuilder();

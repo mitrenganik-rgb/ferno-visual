@@ -32,7 +32,7 @@ public class EquipmentRendererMixin {
                                        int order) {
         if (type == EquipmentModel.LayerType.WINGS) return asset;
         Tints.begin(state);
-        return Tints.asset(asset);
+        return Tints.asset(asset, stack);
     }
 
     @Inject(method = RENDER, at = @At("HEAD"))

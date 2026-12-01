@@ -55,6 +55,18 @@ public final class Friends {
         return list.containsKey(name.toLowerCase(Locale.ROOT));
     }
 
+    /** false, если ник неправильный или уже есть */
+    public static boolean add(String name) {
+        if (!Names.valid(name) || is(name)) return false;
+        list.put(name.toLowerCase(Locale.ROOT), name);
+        save();
+        return true;
+    }
+
+    public static void remove(String name) {
+        if (list.remove(name.toLowerCase(Locale.ROOT)) != null) save();
+    }
+
     /** Возвращает true, если это команда мода: тогда на сервер она не отправляется */
     public static boolean command(String message) {
         String[] words = message.trim().split("\\s+");

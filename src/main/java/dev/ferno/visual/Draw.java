@@ -23,7 +23,20 @@ public final class Draw {
         return MinecraftClient.getInstance().textRenderer.getWidth(styled(s));
     }
 
+    /** Пока рисуется HUD, всё чуть прозрачнее: подложки сильнее, текст совсем немного */
+    private static float panelFade = 1, textFade = 1;
+
+    public static void hudFade(boolean on) {
+        panelFade = on ? 0.82f : 1;
+        textFade = on ? 0.93f : 1;
+    }
+
+    private static int faded(int color, float part) {
+        return part == 1 ? color : (Math.round((color >>> 24) * part) << 24) | (color & 0xFFFFFF);
+    }
+
     public static void text(DrawContext c, String s, int x, int y, int color) {
+        color = faded(color, textFade);
         c.drawText(MinecraftClient.getInstance().textRenderer, styled(s), x, y, color, false);
     }
 
@@ -55,6 +68,7 @@ public final class Draw {
 
     /** Прямоугольник с гладкими скруглёнными углами */
     public static void round(DrawContext c, int x, int y, int w, int h, int r, int color) {
+        color = faded(color, panelFade);
         r = Math.min(r, Math.min(w, h) / 2);
         if (r <= 0) {
             c.fill(x, y, x + w, y + h, color);
@@ -75,6 +89,7 @@ public final class Draw {
 
     /** Гладкий круг диаметром d */
     public static void circle(DrawContext c, int x, int y, int d, int color) {
+        color = faded(color, panelFade);
         int px = Math.max(2, Math.min(512, Math.round(d * density(c))));
         sprite(c, Tex.circle(px), x, y, d, d, 0, 0, px, px, color);
     }
@@ -82,16 +97,16 @@ public final class Draw {
     /** Картинка из мода, растянутая в прямоугольник без лесенок */
     public static void image(DrawContext c, String path, int x, int y, int w, int h) {
         float k = density(c);
-        Tex.Sprite s = Tex.image(path, Math.max(1, Math.min(2048, Math.round(w * k))),
-                Math.max(1, Math.min(2048, Math.round(h * k))));
+        Tex.Sprite s = Tex.image(path, Math.max(1, Math.min(4096, Math.round(w * k))),
+                Math.max(1, Math.min(4096, Math.round(h * k))));
         if (s != null) sprite(c, s, x, y, w, h, 0, 0, s.w(), s.h(), 0xFFFFFFFF);
     }
 
     /** То же самое, но с прозрачностью или оттенком */
     public static void image(DrawContext c, String path, int x, int y, int w, int h, int color) {
         float k = density(c);
-        Tex.Sprite s = Tex.image(path, Math.max(1, Math.min(2048, Math.round(w * k))),
-                Math.max(1, Math.min(2048, Math.round(h * k))));
+        Tex.Sprite s = Tex.image(path, Math.max(1, Math.min(4096, Math.round(w * k))),
+                Math.max(1, Math.min(4096, Math.round(h * k))));
         if (s != null) sprite(c, s, x, y, w, h, 0, 0, s.w(), s.h(), color);
     }
 

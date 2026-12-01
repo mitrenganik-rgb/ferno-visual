@@ -578,12 +578,8 @@ public final class Effects {
             Vec3d feet = totem.pos.add(0, 0.05, 0);
             double flap = 18 + 28 * Math.sin(t * 22);
             if (style == 0) {
-                // Крылья феникса: три слоя пламени и искры
-                WorldFx.wingPair(back, forward, right, 0, 2.1 * appear, flap, 0xFFFF3B00, fade);
-                WorldFx.wingPair(back.add(forward.multiply(0.02)), forward, right, 0, 1.55 * appear, flap + 6,
-                        0xFFFF8A00, fade);
-                WorldFx.wingPair(back.add(forward.multiply(0.04)), forward, right, 0, 1.0 * appear, flap + 12,
-                        0xFFFFD23D, fade);
+                // те же крылья, что в Cosmetic: раскрываются, взмахивают и поднимаются
+                Phoenix.draw(back, forward, right, 1.75 * (0.25 + 0.75 * appear), t * 19 - 1.2, fade, true);
                 sparks(feet, t, fade, 0xFFFF8A00);
                 WorldFx.flatRing(feet, 0.4 + t * 2.4, Draw.alpha(0xFF6A00, (int) (255 * fade)), 4f);
             } else if (style == 1) {

@@ -1,5 +1,7 @@
 package dev.ferno.visual;
 
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
@@ -43,6 +45,10 @@ public final class FtZones {
         if (kind == null) return;
         // у снежка зона там, куда он прилетит: её рисуют Predictions
         if (kind.setting().equals("snow") && Config.Module.PREDICT.active()) return;
+        if (kind.setting().equals("plast")) {
+            plate(feet, kind.color());
+            return;
+        }
         int size = Config.Module.FTHELPER.value(kind.setting());
         if (kind.setting().equals("trap")) cube(feet, size, kind.color());
         else circle(feet.add(0, 0.08, 0), size, kind.color());
@@ -60,6 +66,45 @@ public final class FtZones {
                 WorldFx.quad(from, to, to.add(0, 0.3, 0), from.add(0, 0.3, 0), Draw.alpha(color, 48 - step * 15));
             }
         }
+    }
+
+    /** Пласт: плита по клеткам. Смотришь прямо - стена перед тобой, вверх или вниз - она лежит */
+    private static void plate(Vec3d feet, int color) {
+        ClientPlayerEntity player = MinecraftClient.getInstance().player;
+        if (player == null) return;
+        Config.Module m = Config.Module.FTHELPER;
+        grid(PlateShape.box(feet.x, feet.y, feet.z, player.getYaw(), player.getPitch(), m.value("plastw"),
+                m.value("plasth"), m.value("plastt"), m.value("plastd")), color);
+    }
+
+    /** Коробка по клеткам: прозрачные грани, яркие края и сетка блоков */
+    private static void grid(int[] b, int color) {
+        int fill = Draw.alpha(color, 38);
+        for (int axis = 0; axis < 3; axis++) {
+            int u = (axis + 1) % 3, v = (axis + 2) % 3;
+            for (int side : new int[]{b[axis], b[axis + 3]}) {
+                WorldFx.quad(point(axis, side, b[u], b[v]), point(axis, side, b[u + 3], b[v]),
+                        point(axis, side, b[u + 3], b[v + 3]), point(axis, side, b[u], b[v + 3]), fill);
+                for (int i = b[u]; i <= b[u + 3]; i++) {
+                    boolean edge = i == b[u] || i == b[u + 3];
+                    WorldFx.line(point(axis, side, i, b[v]), point(axis, side, i, b[v + 3]),
+                            Draw.alpha(color, edge ? 240 : 80), edge ? 3.5f : 1.2f);
+                }
+                for (int i = b[v]; i <= b[v + 3]; i++) {
+                    boolean edge = i == b[v] || i == b[v + 3];
+                    WorldFx.line(point(axis, side, b[u], i), point(axis, side, b[u + 3], i),
+                            Draw.alpha(color, edge ? 240 : 80), edge ? 3.5f : 1.2f);
+                }
+            }
+        }
+    }
+
+    private static Vec3d point(int axis, double along, double u, double v) {
+        double[] p = new double[3];
+        p[axis] = along;
+        p[(axis + 1) % 3] = u;
+        p[(axis + 2) % 3] = v;
+        return new Vec3d(p[0], p[1], p[2]);
     }
 
     /** Куб по клеткам мира: так видно, какие блоки займёт трапка */

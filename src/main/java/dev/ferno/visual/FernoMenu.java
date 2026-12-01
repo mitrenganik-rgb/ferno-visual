@@ -34,9 +34,13 @@ public class FernoMenu extends Screen {
     private static final String[] FILES = {"lake", "snowman", "fog", "sunset", "night", "ferno"};
     private static final String[] NAMES = {"Озеро", "Снеговик", "Туман", "Закат", "Ночь", "FERNO", "Свои"};
     public static final int OWN = 6;
-    private static final String[] ICONS = {"single", "multi", "account", "settings", "quit"};
-    private static final String[] LABELS = {"Одиночная", "Сетевая игра", "Аккаунт", "Настройки", "Выход"};
-    private static final int WHITE = 0xFFFFFF, SOFT = 0xC9CCD6, CLOCK_HOME = 0xBFDcFF, LINE = 0x8FD0FF;
+    private static final String[] ICONS = {"single", "multi", "account", "settings", "clock", "quit"};
+    private static final String[] LABELS = {"Одиночная", "Сетевая игра", "Аккаунт", "Настройки", "Часы", "Выход"};
+    private static final String[] CLOCK_FONTS = {"Обычный", "Тонкий", "Круглый", "Книжный", "Моно"};
+    private static final int PANEL_Y = 214, PANEL_W = 190, PANEL_H = 124;
+    private boolean clockPanel;
+    private int dragging;
+    private static final int WHITE = 0xFFFFFF, SOFT = 0xC9CCD6;
     private static final long MOVE = 420;
     private static final int CARD_W = 82, CARD_H = 54, STEP_X = 98, STEP_Y = 84, CARDS_TOP = 78;
 
@@ -86,6 +90,7 @@ public class FernoMenu extends Screen {
         since = System.currentTimeMillis();
         palette = false;
         account = false;
+        clockPanel = false;
         if (next == Page.LOCK) greeted = true;
         if (next == Page.HOME) {
             greeted = true;
@@ -207,12 +212,20 @@ public class FernoMenu extends Screen {
         float cx = w / 2f;
         float dateY = 139 + (24 - 139) * part;
         float clockY = 168 + (52 - 168) * part;
-        float size = 0.95f + (0.82f - 0.95f) * part;
-        int tint = Draw.mix(WHITE, CLOCK_HOME, part);
-        MenuText.small(c, date(), cx, dateY, 1.0f - 0.1f * part, color(tint, alpha * (0.95f - 0.25f * part)));
+        float custom = Config.clockSize / 100f;
+        float size = (0.95f + (0.82f - 0.95f) * part) * custom;
+        // большие часы растут вниз, чтобы не наехать на дату
+        clockY += 13 * (custom - 1);
+        int tint = Config.CLOCK_COLORS[Config.clockColor];
+        float seen = alpha * Config.clockAlpha / 100f;
+        // у тёмных часов тень светлая
+        int shadow = Config.clockColor == 1 ? WHITE : 0x000000;
+        MenuText.small(c, date(), cx + 0.6f, dateY + 0.7f, 1.0f - 0.1f * part, color(shadow, seen * 0.4f));
+        MenuText.small(c, date(), cx, dateY, 1.0f - 0.1f * part, color(tint, seen));
         // лёгкая тень, чтобы часы читались на светлых обоях
-        MenuText.largeCenter(c, clock(), cx + 0.8f, clockY + 1f, size, color(0x000000, alpha * 0.22f));
-        MenuText.largeCenter(c, clock(), cx, clockY, size, color(tint, alpha));
+        String font = "clock" + Config.clockFont;
+        MenuText.largeCenter(c, font, clock(), cx + 0.8f, clockY + 1f, size, color(shadow, seen * 0.25f));
+        MenuText.largeCenter(c, font, clock(), cx, clockY, size, color(tint, seen));
     }
 
     private void lock(DrawContext c, long time) {
@@ -231,7 +244,7 @@ public class FernoMenu extends Screen {
     }
 
     private int buttonX(int i) {
-        return w / 2 + (i - 2) * 38;
+        return w / 2 - 95 + i * 38;
     }
 
     private void home(DrawContext c, long time, double mx, double my, float frame) {
@@ -246,7 +259,7 @@ public class FernoMenu extends Screen {
         for (int i = 0; i < ICONS.length; i++) {
             float pop = ease((time - 90 - i * 45) / 300f);
             if (pop <= 0) continue;
-            boolean hover = !palette && !account && inside(mx, my, buttonX(i) - 15, 162, 30, 30);
+            boolean hover = !palette && !account && !clockPanel && inside(mx, my, buttonX(i) - 15, 162, 30, 30);
             grow[i] += ((hover ? 1 : 0) - grow[i]) * Math.min(1, frame * 14);
             c.getMatrices().pushMatrix();
             c.getMatrices().translate((float) buttonX(i), 177f + 9 * (1 - pop));
@@ -259,7 +272,72 @@ public class FernoMenu extends Screen {
             MenuText.small(c, LABELS[i], buttonX(i), 195 + 3 * (1 - grow[i]), 0.78f, color(WHITE, grow[i]));
         }
 
-        Draw.round(c, w / 2 - 38, 350, 76, 3, 1, color(Draw.mix(WHITE, LINE, part), 0.9f));
+        Draw.round(c, w / 2 - 38, 350, 76, 3, 1, color(WHITE, 0.9f));
+        if (clockPanel) clockPanel(c, mx, my);
+    }
+
+    // ───── настройка часов ─────
+
+    private int panelX() {
+        return w / 2 - PANEL_W / 2;
+    }
+
+    private void clockPanel(DrawContext c, double mx, double my) {
+        if (dragging != 0 && !Draw.mouseDown()) {
+            dragging = 0;
+            Config.save();
+        }
+        if (dragging != 0) slide(mx);
+        int x = panelX(), y = PANEL_Y;
+        Draw.round(c, x, y, PANEL_W, PANEL_H, 12, 0xE015171D);
+        Draw.text(c, "Часы", x + 10, y + 7, 0xFFFFFFFF);
+        for (int i = 0; i < CLOCK_FONTS.length; i++) {
+            int bx = x + 10 + i * 34;
+            Draw.round(c, bx, y + 20, 32, 24, 6, i == Config.clockFont ? Draw.alpha(Config.accent(), 220) : 0x22FFFFFF);
+            MenuText.largeCenter(c, "clock" + i, "12", bx + 16, y + 29, 0.34f, 0xFFFFFFFF);
+            MenuText.small(c, CLOCK_FONTS[i], bx + 16, y + 36, 0.55f, 0xFFD0D3DC);
+        }
+        slider(c, x, y + 50, "Прозрачность", Config.clockAlpha, 20, 100);
+        slider(c, x, y + 68, "Размер", Config.clockSize, 60, 150);
+        Draw.text(c, "Цвет", x + 10, y + 88, 0xFFD0D3DC);
+        for (int i = 0; i < Config.CLOCK_COLORS.length; i++) {
+            int cx = x + 10 + i * 17, cy = y + 102;
+            if (i == Config.clockColor) Draw.circle(c, cx - 2, cy - 2, 17, Draw.alpha(Config.accent(), 255));
+            Draw.circle(c, cx, cy, 13, 0xFF000000 | Config.CLOCK_COLORS[i]);
+        }
+    }
+
+    private void slider(DrawContext c, int x, int y, String name, int value, int min, int max) {
+        Draw.text(c, name, x + 10, y + 1, 0xFFD0D3DC);
+        Draw.round(c, x + 84, y + 4, 70, 4, 2, 0x40FFFFFF);
+        int filled = Math.round(70f * (value - min) / (max - min));
+        if (filled > 0) Draw.round(c, x + 84, y + 4, filled, 4, 2, Draw.alpha(Config.accent(), 255));
+        Draw.circle(c, x + 80 + filled, y + 2, 8, 0xFFFFFFFF);
+        Draw.text(c, value + "%", x + 160, y + 1, 0xFFFFFFFF);
+    }
+
+    private void slide(double mx) {
+        double part = Math.max(0, Math.min(1, (mx - panelX() - 84) / 70));
+        if (dragging == 1) Config.clockAlpha = 20 + (int) Math.round(part * 80);
+        else Config.clockSize = 60 + (int) Math.round(part * 90);
+    }
+
+    private void clickClockPanel(double mx, double my) {
+        int x = panelX(), y = PANEL_Y;
+        if (!inside(mx, my, x, y, PANEL_W, PANEL_H)) {
+            clockPanel = false;
+            return;
+        }
+        for (int i = 0; i < CLOCK_FONTS.length; i++) {
+            if (inside(mx, my, x + 10 + i * 34, y + 20, 32, 24)) Config.clockFont = i;
+        }
+        if (inside(mx, my, x + 78, y + 49, 82, 14)) dragging = 1;
+        if (inside(mx, my, x + 78, y + 67, 82, 14)) dragging = 2;
+        if (dragging != 0) slide(mx);
+        for (int i = 0; i < Config.CLOCK_COLORS.length; i++) {
+            if (inside(mx, my, x + 9 + i * 17, y + 100, 16, 17)) Config.clockColor = i;
+        }
+        Config.save();
     }
 
     // ───── уголки: обои, обычное меню, окно аккаунта ─────
@@ -415,6 +493,10 @@ public class FernoMenu extends Screen {
     }
 
     private void clickHome(double mx, double my) {
+        if (clockPanel) {
+            clickClockPanel(mx, my);
+            return;
+        }
         if (inside(mx, my, w - 56, H - 18, 50, 13)) {
             palette = !palette;
             account = false;
@@ -449,6 +531,7 @@ public class FernoMenu extends Screen {
                 case 1 -> client.setScreen(new MultiplayerScreen(this));
                 case 2 -> account = true;
                 case 3 -> client.setScreen(new OptionsScreen(this, client.options));
+                case 4 -> clockPanel = true;
                 default -> client.scheduleStop();
             }
             return;
@@ -508,9 +591,10 @@ public class FernoMenu extends Screen {
                 scroll = 0;
             }
         } else if (key == GLFW.GLFW_KEY_ESCAPE) {
-            if (palette || account) {
+            if (palette || account || clockPanel) {
                 palette = false;
                 account = false;
+                clockPanel = false;
             } else {
                 go(Page.LOCK);
             }

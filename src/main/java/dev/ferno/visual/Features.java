@@ -1,5 +1,7 @@
 package dev.ferno.visual;
 
+import net.minecraft.entity.attribute.EntityAttributes;
+import net.minecraft.enchantment.Enchantments;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -12,7 +14,6 @@ import net.minecraft.entity.EntityType;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.passive.RabbitEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.particle.ParticleTypes;
@@ -45,11 +46,10 @@ public final class Features {
 
     private static ClientWorld botWorld;
     private static OtherClientPlayerEntity bot;
-    private static float botHealth = 20;
+    private static float botHealth = 20, botAbsorb, botLastDamage;
+    private static long botHurt, absorbEnd, totemBack, botSwing;
+    private static int botRegen;
 
-    private static ClientWorld petWorld;
-    private static RabbitEntity pet;
-    private static int petHop;
 
     // свободный обзор
     public static boolean freeLook;
@@ -73,6 +73,11 @@ public final class Features {
             if (difference < -180) difference += 360;
         }
         return player + difference * left;
+    }
+
+    /** Сколько миллисекунд прошло с последнего удара по цели */
+    public static long sinceHit() {
+        return System.currentTimeMillis() - lastHit;
     }
 
     public static Entity lastTarget() {
@@ -106,7 +111,7 @@ public final class Features {
         Weather.tick(mc);
         if (mc.player == null || mc.world == null) {
             bot = null;
-            pet = null;
+            Pets.forget();
             attacked.clear();
             Effects.clear();
             Emotes.stop();
@@ -124,7 +129,8 @@ public final class Features {
             mc.player.removeStatusEffectInternal(StatusEffects.NAUSEA);
         }
         fakePlayer(mc);
-        patrik(mc);
+        Pets.tick(mc);
+        Particles.tick(mc);
         kills(mc);
         fire(mc);
         Effects.tick(mc);
@@ -264,24 +270,66 @@ public final class Features {
             removeBot();
             return;
         }
-        if (bot != null) return;
+        if (bot != null) {
+            botTick(mc);
+            return;
+        }
         botWorld = mc.world;
         bot = new OtherClientPlayerEntity(mc.world, new GameProfile(UUID.randomUUID(), "FernoBot"));
         bot.setId(-777001);
         bot.copyPositionAndRotation(mc.player);
         bot.setHeadYaw(mc.player.getYaw());
         bot.setBodyYaw(mc.player.getYaw());
-        if (m.flag("armor")) {
-            for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST,
-                    EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
-                bot.equipStack(slot, mc.player.getEquippedStack(slot).copy());
-            }
-        }
+        dressBot(mc);
         botHealth = 20;
+        botAbsorb = 0;
+        botRegen = 0;
+        totemBack = 0;
         mc.world.addEntity(bot);
     }
 
-    public static boolean isBot(Entity entity) {
+    private static final EquipmentSlot[] ARMOR_SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST,
+            EquipmentSlot.LEGS, EquipmentSlot.FEET};
+
+    private static void dressBot(MinecraftClient mc) {
+        int gear = Config.Module.FAKEPLAYER.value("gear");
+        net.minecraft.item.Item[] netherite = {Items.NETHERITE_HELMET, Items.NETHERITE_CHESTPLATE,
+                Items.NETHERITE_LEGGINGS, Items.NETHERITE_BOOTS};
+        for (int i = 0; i < ARMOR_SLOTS.length; i++) {
+            ItemStack piece = gear == 0 ? new ItemStack(netherite[i])
+                    : gear == 1 ? mc.player.getEquippedStack(ARMOR_SLOTS[i]).copy() : ItemStack.EMPTY;
+            bot.equipStack(ARMOR_SLOTS[i], piece);
+        }
+        bot.equipStack(EquipmentSlot.OFFHAND, Config.Module.FAKEPLAYER.flag("totem")
+                ? new ItemStack(Items.TOTEM_OF_UNDYING) : ItemStack.EMPTY);
+    }
+
+    /** Лечение после тотема и новый тотем в руку. Вызывается каждый тик */
+    private static void botTick(MinecraftClient mc) {
+        long now = System.currentTimeMillis();
+        if (botAbsorb > 0 && now > absorbEnd) botAbsorb = 0;
+        // как «Регенерация II»: половинка сердца каждые 1,25 секунды
+        if (botRegen > 0) {
+            botRegen--;
+            if (botRegen % 25 == 0) botHealth = Math.min(20, botHealth + 1);
+        }
+        if (totemBack != 0 && now > totemBack) {
+            totemBack = 0;
+            if (Config.Module.FAKEPLAYER.flag("totem")) {
+                bot.equipStack(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            }
+        }
+        bot.setHealth(Math.max(1, botHealth));
+        bot.setAbsorptionAmount(botAbsorb);
+    }
+
+    /** Подпись над ботом: здоровье, как на серверах */
+    public static String botLabel() {
+        String text = "FernoBot  ❤ " + Math.round(botHealth * 10) / 10.0;
+        return botAbsorb > 0 ? text + " +" + Math.round(botAbsorb) : text;
+    }
+
+    public static boolean isBot(Object entity) {
         return bot != null && entity == bot;
     }
 
@@ -291,89 +339,70 @@ public final class Features {
 
     private static void hitBot(MinecraftClient mc) {
         float charge = mc.player.getAttackCooldownProgress(0.5f);
-        float damage = 1 + 5 * charge;
-        botHealth -= damage;
+        // сам удар мы отменили, и игра не знает о нём, поэтому перезарядку между ударами по боту считаем сами
+        double full = 1000 / Math.max(0.1, mc.player.getAttributeValue(EntityAttributes.ATTACK_SPEED));
+        long swung = System.currentTimeMillis();
+        charge = (float) Math.min(charge, (swung - botSwing + 25) / full);
+        botSwing = swung;
+        boolean crit = charge > 0.9f && mc.player.fallDistance > 0 && !mc.player.isOnGround()
+                && !mc.player.isClimbing() && !mc.player.isTouchingWater() && !mc.player.isSprinting();
+        int sharpness = 0;
+        for (var entry : mc.player.getMainHandStack().getEnchantments().getEnchantmentEntries()) {
+            if (entry.getKey().matchesKey(Enchantments.SHARPNESS)) sharpness = entry.getIntValue();
+        }
+        float raw = DamageMath.hit(mc.player.getAttributeValue(EntityAttributes.ATTACK_DAMAGE), charge, crit,
+                sharpness);
+
+        int gear = Config.Module.FAKEPLAYER.value("gear");
+        double armor = gear == 0 ? 20 : gear == 1 ? mc.player.getArmor() : 0;
+        double toughness = gear == 0 ? 12 : gear == 1
+                ? mc.player.getAttributeValue(EntityAttributes.ARMOR_TOUGHNESS) : 0;
+        int pieces = 0;
+        for (EquipmentSlot slot : ARMOR_SLOTS) if (!bot.getEquippedStack(slot).isEmpty()) pieces++;
+        float damage = DamageMath.armored(raw, armor, toughness, Config.Module.FAKEPLAYER.value("prot"), pieces);
+
+        // после удара полсекунды неуязвимости: проходит только то, что сильнее прошлого
+        long now = System.currentTimeMillis();
+        if (now - botHurt < 500) {
+            if (damage <= botLastDamage) return;
+            float extra = damage - botLastDamage;
+            botLastDamage = damage;
+            damage = extra;
+        } else {
+            botHurt = now;
+            botLastDamage = damage;
+        }
+
+        float absorbed = Math.min(botAbsorb, damage);
+        botAbsorb -= absorbed;
+        botHealth -= damage - absorbed;
         bot.hurtTime = bot.maxHurtTime = 10;
         bot.animateDamage(mc.player.getYaw());
         mc.world.playSoundClient(SoundEvents.ENTITY_PLAYER_HURT, SoundCategory.PLAYERS, 1f, 1f);
-        if (botHealth <= 0) {
-            defeated(mc, bot);
-            // на боте можно проверить и эффект тотема
+        if (crit) mc.particleManager.addEmitter(bot, ParticleTypes.CRIT, 3);
+        String done = (crit ? "Крит " : "Урон ") + Math.round(damage * 10) / 10.0;
+
+        if (botHealth > 0) {
+            message(mc, done + "  •  " + botLabel());
+        } else if (!bot.getEquippedStack(EquipmentSlot.OFFHAND).isEmpty()) {
+            // тотем сработал: как у настоящего игрока
+            botHealth = 1;
+            botAbsorb = 8;
+            absorbEnd = now + 5000;
+            botRegen = 900;
+            totemBack = now + 1500;
+            bot.equipStack(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+            mc.particleManager.addEmitter(bot, ParticleTypes.TOTEM_OF_UNDYING, 30);
+            mc.world.playSoundClient(SoundEvents.ITEM_TOTEM_USE, SoundCategory.PLAYERS, 1f, 1f);
             if (Config.Module.TOTEMFX.active()) Effects.totem(bot);
+            message(mc, "У FernoBot сработал тотем!");
+        } else {
+            defeated(mc, bot);
             botHealth = 20;
+            botAbsorb = 0;
+            botRegen = 0;
             message(mc, "FernoBot побеждён! Здоровье восстановлено");
-        } else {
-            message(mc, "FernoBot: " + (int) Math.ceil(botHealth) + " / 20");
         }
-    }
-
-    // ───── Patrik ─────
-
-    private static void removePet() {
-        if (pet != null && petWorld != null) petWorld.removeEntity(pet.getId(), Entity.RemovalReason.DISCARDED);
-        pet = null;
-    }
-
-    private static void patrik(MinecraftClient mc) {
-        Config.Module m = Config.Module.PATRIK;
-        if (pet != null && petWorld != mc.world) pet = null;
-        if (!m.active()) {
-            removePet();
-            return;
-        }
-        ClientPlayerEntity owner = mc.player;
-        if (pet == null) {
-            petWorld = mc.world;
-            pet = new RabbitEntity(EntityType.RABBIT, mc.world) {
-                @Override
-                public boolean canHit() {
-                    return false; // чтобы заяц не мешал бить и ставить блоки
-                }
-
-                @Override
-                public boolean isPushable() {
-                    return false;
-                }
-            };
-            pet.setId(-777002);
-            pet.setNoGravity(true);
-            pet.setSilent(true);
-            pet.refreshPositionAndAngles(owner.getX() + 1, owner.getY(), owner.getZ() + 1, 0, 0);
-            mc.world.addEntity(pet);
-        }
-        pet.setCustomName(Text.literal("Patrik"));
-        pet.setCustomNameVisible(m.flag("name"));
-
-        double dx = owner.getX() - pet.getX(), dz = owner.getZ() - pet.getZ();
-        double distance = Math.sqrt(dx * dx + dz * dz);
-        if (distance > 14 || Math.abs(owner.getY() - pet.getY()) > 8) {
-            pet.refreshPositionAndAngles(owner.getX() + 1, owner.getY(), owner.getZ(), owner.getYaw(), 0);
-            return;
-        }
-        double step = distance > 2.2 ? Math.min(distance - 2.2, 0.38) : 0;
-        double x = pet.getX(), z = pet.getZ();
-        if (step > 0.01) {
-            x += dx / distance * step;
-            z += dz / distance * step;
-            petHop++;
-        } else {
-            petHop = 0;
-        }
-        double ground = ground(mc, x, owner.getY(), z, owner);
-        double hop = step > 0.01 ? Math.abs(Math.sin(petHop * Math.PI / 6)) * 0.35 : 0;
-        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-        pet.setPosition(x, ground + hop, z);
-        pet.setYaw(yaw);
-        pet.setHeadYaw(yaw);
-        pet.setBodyYaw(yaw);
-    }
-
-    private static double ground(MinecraftClient mc, double x, double y, double z, Entity owner) {
-        var hit = mc.world.raycast(new net.minecraft.world.RaycastContext(
-                new Vec3d(x, y + 1.2, z), new Vec3d(x, y - 4, z),
-                net.minecraft.world.RaycastContext.ShapeType.COLLIDER,
-                net.minecraft.world.RaycastContext.FluidHandling.NONE, owner));
-        return hit.getType() == net.minecraft.util.hit.HitResult.Type.MISS ? y : hit.getPos().y;
     }
 
     // ───── Удары ─────
@@ -382,6 +411,8 @@ public final class Features {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.world == null || mc.player == null) return;
         if (Config.Module.HIT.active()) burst(mc, target);
+        Particles.blood(mc, target);
+        if (target instanceof net.minecraft.entity.player.PlayerEntity && target != bot) Pets.fight();
         if (target instanceof LivingEntity) {
             lastTarget = target;
             lastHit = System.currentTimeMillis();

@@ -57,6 +57,15 @@ public final class Hud {
     }
 
     public static void render(DrawContext c, RenderTickCounter tick) {
+        Draw.hudFade(true);
+        try {
+            elements(c, tick);
+        } finally {
+            Draw.hudFade(false);
+        }
+    }
+
+    private static void elements(DrawContext c, RenderTickCounter tick) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null || mc.options.hudHidden) return;
         int width = c.getScaledWindowWidth();
@@ -139,6 +148,7 @@ public final class Hud {
         if (Config.Module.PLAYERNEAR.active()) playerNear(c, mc, width, height);
 
         HudPanels.render(c, mc, width, height);
+        if (Config.Module.ENEMYARMOR.active()) EnemyArmor.render(c, mc, width, height);
 
         finish(c);
         Extras.hotbar(c, mc, width, height);

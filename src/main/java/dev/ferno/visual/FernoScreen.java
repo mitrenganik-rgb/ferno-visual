@@ -169,7 +169,8 @@ public class FernoScreen extends Screen {
         c.getMatrices().translate(left + W * (scale - zoom) / 2, top + H * (scale - zoom) / 2 + 14 * away);
         c.getMatrices().scale(zoom, zoom);
 
-        ModelsButton.render(c, W / 2, localX(mouseX), localY(mouseY), false);
+        ModelsButton.render(c, W / 2 - 21, localX(mouseX), localY(mouseY), false);
+        FriendsButton.render(c, W / 2 + 21, localX(mouseX), localY(mouseY), false);
         Draw.round(c, 0, 0, W, H, 14, panel(0));
         c.fill(SIDE, 8, SIDE + 1, H - 8, 0x30FFFFFF);
 
@@ -497,6 +498,10 @@ public class FernoScreen extends Screen {
         }
         int cx = (x1 + x2) / 2;
         int size = Math.max(10, Math.round(70 * scale));
+        if (Config.Module.PHOENIX.enabled) {
+            phoenixPreview(c, cx, (y1 + y2) / 2 - Math.round(size * 0.36f),
+                    size * Config.Module.PHOENIX.value("size") / 100f);
+        }
         if (Config.Module.WINGS.enabled) {
             int style = Config.Module.WINGS.value("style");
             int color = Config.tint(Config.Module.WINGS.value("color"));
@@ -527,7 +532,36 @@ public class FernoScreen extends Screen {
             Draw.image(c, "textures/gui/cape_" + Cape.FILES[Config.Module.CAPE.value("style")] + ".png",
                     px, py, cw, ch);
         }
-        Draw.center(c, Config.Module.PATRIK.enabled ? "Patrik бегает за тобой" : "Предпросмотр", cx, y2 - 13, GRAY);
+        Draw.center(c, Config.Module.PATRIK.enabled ? "Питомец идёт за тобой" : "Предпросмотр", cx, y2 - 13, GRAY);
+    }
+
+    /** Крылья феникса за спиной модели: те же форма и цвета, что в игре */
+    private void phoenixPreview(DrawContext c, int cx, int cy, float k) {
+        double flap = System.currentTimeMillis() % 3_600_000 / 1000.0 * 3;
+        for (int side = -1; side <= 1; side += 2) {
+            for (int i = 0; i < PhoenixShape.SPAN; i++) {
+                for (int j = 0; j < PhoenixShape.BANDS; j++) {
+                    int[][] at = {{i, j}, {i + 1, j}, {i + 1, j + 1}, {i, j + 1}};
+                    float[][] xy = new float[4][2];
+                    float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f;
+                    for (int n = 0; n < 4; n++) {
+                        double[] p = PhoenixShape.point(at[n][0] / (double) PhoenixShape.SPAN,
+                                at[n][1] / (double) PhoenixShape.BANDS, flap);
+                        xy[n][0] = (float) (cx + side * p[0] * k * 0.85);
+                        xy[n][1] = (float) (cy - p[1] * k * 0.85);
+                        minX = Math.min(minX, xy[n][0]);
+                        maxX = Math.max(maxX, xy[n][0]);
+                        minY = Math.min(minY, xy[n][1]);
+                        maxY = Math.max(maxY, xy[n][1]);
+                    }
+                    int color = 0xFF000000 | PhoenixShape.color((i + 0.5) / PhoenixShape.SPAN,
+                            (j + 0.5) / PhoenixShape.BANDS);
+                    // кусок рисуем двумя точками прямоугольника: для маленького предпросмотра этого хватает
+                    c.fill((int) Math.floor(minX), (int) Math.round((minY + (xy[0][1] + xy[1][1]) / 2) / 2),
+                            (int) Math.ceil(maxX), (int) Math.round((maxY + (xy[2][1] + xy[3][1]) / 2) / 2), color);
+                }
+            }
+        }
     }
 
     // строки настроек: y считается от начала прокручиваемой области
@@ -646,7 +680,11 @@ public class FernoScreen extends Screen {
         if (click.button() != 0 && click.button() != 1) return super.mouseClicked(click, doubled);
         boolean rightButton = click.button() == 1;
         double mx = localX(click.x()), my = localY(click.y());
-        if (!rightButton && ModelsButton.hit(W / 2, mx, my)) {
+        if (!rightButton && FriendsButton.hit(W / 2 + 21, mx, my)) {
+            client.setScreen(new FriendsScreen());
+            return true;
+        }
+        if (!rightButton && ModelsButton.hit(W / 2 - 21, mx, my)) {
             client.setScreen(new ModelsScreen());
             return true;
         }

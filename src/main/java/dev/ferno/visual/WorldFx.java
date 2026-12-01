@@ -67,6 +67,14 @@ public final class WorldFx {
         if (thirdPerson && upright) {
             Cosmetics.render(player, tickDelta, feet, forward, right);
             if (Config.Module.CHINAHAT.active()) hat(feet.add(0, player.getHeight() - 0.04, 0));
+            if (Config.Module.PHOENIX.active()) {
+                Config.Module m = Config.Module.PHOENIX;
+                // в движении машет быстрее
+                Phoenix.draw(feet.add(0, player.getHeight() * 0.70, 0).add(forward.multiply(-0.17)), forward,
+                        right, 0.95 * m.value("size") / 100.0,
+                        System.currentTimeMillis() % 3_600_000 / 1000.0 * 4.2 * m.value("speed") / 100.0, 1,
+                        m.flag("embers"));
+            }
             if (Config.Module.WINGS.active()) {
                 wings(feet.add(0, player.getHeight() * 0.72, 0), forward, right);
             }
@@ -74,10 +82,12 @@ public final class WorldFx {
         if (Config.Module.PITBIKE.active() && upright) bike(feet, forward, right, thirdPerson);
         if (Config.Module.TARGETESP.active()) target(player, tickDelta);
         FtZones.render(player.getMainHandStack(), feet);
+        if (Config.Module.ENTITYESP.active()) EntityEsp.render(mc, tickDelta);
         if (Config.Module.PREDICT.active()) Predictions.render(mc, tickDelta);
         Effects.render(mc, tickDelta);
         Weather.render(mc, tickDelta);
         JumpCircles.render();
+        Particles.render(mc, tickDelta);
         Falls.render();
         renderWaves();
     }
@@ -205,9 +215,16 @@ public final class WorldFx {
                 || living.isInvisible() || !player.canSee(living)) return;
         Config.Module m = Config.Module.TARGETESP;
         int color = Draw.alpha(Config.tint(m.value("color")), 255);
+        // на новой цели метка плавно сжимается на неё, а при каждом ударе на миг белеет
+        if (living != marked) {
+            marked = living;
+            markedAt = System.currentTimeMillis();
+        }
+        float appear = MotionArt.ease((System.currentTimeMillis() - markedAt) / 350f);
+        color = mix(color, 0xFFFFFFFF, Math.max(0, 1 - Features.sinceHit() / 220f));
         Vec3d base = living.getLerpedPos(tickDelta);
         double height = living.getHeight();
-        double radius = living.getWidth() * 0.9;
+        double radius = living.getWidth() * 0.9 * (2 - appear);
         double time = System.currentTimeMillis() % 1_000_000 / 1000.0;
         switch (m.value("style")) {
             case 1 -> ghosts(base, height, radius, time, color);
@@ -215,12 +232,82 @@ public final class WorldFx {
             case 3 -> reticle(player, base.add(0, height * 0.55, 0), radius, time, color);
             case 4 -> spiral(base, height, radius, time, color);
             case 5 -> crown(base.add(0, height + 0.22, 0), radius * 0.7, time, color);
+            case 6 -> curtain(base, height, radius + 0.05, time, color);
+            case 7 -> orbits(base, height, radius + 0.18, time, color);
             default -> {
                 double wave = (Math.sin(time * 3.3) + 1) / 2;
                 Vec3d center = base.add(0, height * wave, 0);
                 flatRing(center, radius, color, 4f);
                 flatRing(center.add(0, -0.07, 0), radius, Draw.alpha(color, 120), 2f);
                 flatRing(center.add(0, -0.14, 0), radius, Draw.alpha(color, 50), 2f);
+            }
+        }
+    }
+
+    private static Entity marked;
+    private static long markedAt;
+
+    private static int mix(int a, int b, float part) {
+        int out = 0;
+        for (int shift = 0; shift < 32; shift += 8) {
+            int from = a >>> shift & 255, to = b >>> shift & 255;
+            out |= (int) (from + (to - from) * part) << shift;
+        }
+        return out;
+    }
+
+    /** Волна: светящееся кольцо ходит вверх и вниз, а за ним тянется мягкий шлейф */
+    private static void curtain(Vec3d base, double height, double radius, double time, int color) {
+        double phase = time * 2.6;
+        double y = height * (0.5 - 0.5 * Math.cos(phase));
+        // шлейф остаётся позади и пропадает, когда кольцо разворачивается
+        double tail = -Math.sin(phase) * height * 0.38;
+        int sides = 36, bands = 7;
+        for (int i = 0; i < sides; i++) {
+            double a = Math.PI * 2 * i / sides, b = Math.PI * 2 * (i + 1) / sides;
+            for (int band = 0; band < bands; band++) {
+                double low = y + tail * band / bands, high = y + tail * (band + 1) / bands;
+                double fade = 1 - (band + 0.5) / bands;
+                quad(orbit(base, a, radius, low), orbit(base, b, radius, low), orbit(base, b, radius, high),
+                        orbit(base, a, radius, high), Draw.alpha(color, (int) (125 * fade * fade)));
+            }
+        }
+        Vec3d center = base.add(0, y, 0);
+        flatRing(center, radius, Draw.alpha(color, 90), 9f);
+        flatRing(center, radius, color, 4f);
+        flatRing(center, radius, 0xDCFFFFFF, 1.5f);
+    }
+
+    /** Орбиты: две наклонённые кометы с тающими лентами и метка из дуг под ногами */
+    private static void orbits(Vec3d base, double height, double radius, double time, int color) {
+        Vec3d middle = base.add(0, height * 0.52, 0);
+        for (int comet = 0; comet < 2; comet++) {
+            double tilt = comet == 0 ? 0.55 : -0.55;
+            double spin = time * (comet == 0 ? 4.2 : -3.6);
+            double direction = comet == 0 ? 1 : -1;
+            Vec3d previous = null;
+            double previousWidth = 0;
+            for (int i = 0; i <= 30; i++) {
+                double a = spin - direction * i * 0.13;
+                Vec3d p = middle.add(Math.cos(a) * radius, Math.sin(a) * radius * tilt, Math.sin(a) * radius);
+                double fade = 1 - i / 30.0;
+                double width = 0.085 * fade;
+                if (previous != null) {
+                    quad(previous.add(0, previousWidth, 0), p.add(0, width, 0), p.add(0, -width, 0),
+                            previous.add(0, -previousWidth, 0), Draw.alpha(color, (int) (210 * fade)));
+                    line(previous, p, Draw.alpha(0xFFFFFF, (int) (230 * fade * fade)), 2f);
+                } else {
+                    GizmoDrawing.point(p, Draw.alpha(color, 110), 20f);
+                    GizmoDrawing.point(p, 0xF0FFFFFF, 8f);
+                }
+                previous = p;
+                previousWidth = width;
+            }
+        }
+        for (int arc = 0; arc < 3; arc++) {
+            for (int i = 0; i < 8; i++) {
+                double a = time * 1.5 + arc * Math.PI * 2 / 3 + i * 0.15, b = a + 0.15;
+                line(orbit(base, a, radius, 0.05), orbit(base, b, radius, 0.05), color, 4f);
             }
         }
     }

@@ -33,7 +33,11 @@ public class FernoClient implements ClientModInitializer {
         // .friend в чате обрабатывает мод, на сервер такое сообщение не уходит
         ClientSendMessageEvents.ALLOW_CHAT.register(message -> !Friends.command(message));
 
-        ClientReceiveMessageEvents.GAME.register((message, overlay) -> Extras.message(message.getString()));
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            Extras.message(message.getString());
+            if (!overlay) Anims.newMessage();
+        });
+        ClientReceiveMessageEvents.CHAT.register((message, signed, sender, params, time) -> Anims.newMessage());
 
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of("fernovisual", "main"));
         menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
@@ -46,6 +50,28 @@ public class FernoClient implements ClientModInitializer {
             } else {
                 vanilla.render(context, tick);
             }
+        });
+
+        HudElementRegistry.replaceElement(VanillaHudElements.HOTBAR, vanilla -> (context, tick) -> {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            if (HotbarHud.replaces(mc)) {
+                Draw.hudFade(true);
+                HotbarHud.render(context, mc);
+                Draw.hudFade(false);
+            }
+            else vanilla.render(context, tick);
+        });
+        HudElementRegistry.replaceElement(VanillaHudElements.CHAT, vanilla -> (context, tick) -> {
+            context.getMatrices().pushMatrix();
+            context.getMatrices().translate(0f, Anims.chatShift());
+            vanilla.render(context, tick);
+            context.getMatrices().popMatrix();
+        });
+        HudElementRegistry.replaceElement(VanillaHudElements.PLAYER_LIST, vanilla -> (context, tick) -> {
+            context.getMatrices().pushMatrix();
+            context.getMatrices().translate(0f, -Anims.tabShift());
+            vanilla.render(context, tick);
+            context.getMatrices().popMatrix();
         });
 
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
