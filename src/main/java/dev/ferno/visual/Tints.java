@@ -15,11 +15,22 @@ public final class Tints {
     private static int armor;
     private static final Map<String, RegistryKey<?>> keys = new HashMap<>();
 
-    public static void begin(Object state) {
+    public static void begin(Object state, ItemStack stack) {
         armor = 0;
-        Config.Module m = Config.Module.ARMORCOLOR;
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (!m.active() || mc.player == null || !(state instanceof PlayerEntityRenderState player)) return;
+        if (mc.player == null || !(state instanceof PlayerEntityRenderState player)) return;
+        // износ брони противника важнее обычной покраски
+        if (Config.Module.ENEMYARMOR.active() && player.id != mc.player.getId() && mc.world != null
+                && stack.isDamageable() && stack.getMaxDamage() > 0) {
+            var other = mc.world.getEntityById(player.id);
+            if (other != null && !Friends.is(other.getName().getString())) {
+                armor = EnemyArmor.of((stack.getMaxDamage() - stack.getDamage())
+                        / (float) stack.getMaxDamage());
+                if (armor != 0) return;
+            }
+        }
+        Config.Module m = Config.Module.ARMORCOLOR;
+        if (!m.active()) return;
         // яркая броня у соперников это уже подсветка, на FunTime она запрещена
         if (player.id != mc.player.getId() && (!m.flag("others") || Config.onFuntime())) return;
         int choice = m.value("color");

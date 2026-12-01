@@ -196,7 +196,7 @@ public class FriendsScreen extends Screen {
     public boolean keyPressed(KeyInput input) {
         int key = input.key();
         if (key == GLFW.GLFW_KEY_ESCAPE) client.setScreen(new FernoScreen());
-        else if (key == GLFW.GLFW_KEY_RIGHT_SHIFT && typed.isEmpty()) close();
+        else if (key == Config.menuKey && key >= 256) close();
         else if (key == GLFW.GLFW_KEY_BACKSPACE && !typed.isEmpty()) typed = typed.substring(0, typed.length() - 1);
         else if (key == GLFW.GLFW_KEY_ENTER) add(typed);
         return true;

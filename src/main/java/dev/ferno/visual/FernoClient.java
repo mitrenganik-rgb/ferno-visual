@@ -2,7 +2,6 @@ package dev.ferno.visual;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -16,15 +15,12 @@ import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.ChatScreen;
-import net.minecraft.client.option.KeyBinding;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.client.util.InputUtil;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Identifier;
-import org.lwjgl.glfw.GLFW;
 
 public class FernoClient implements ClientModInitializer {
-    private static KeyBinding menuKey;
+    private static boolean menuWasDown;
 
     @Override
     public void onInitializeClient() {
@@ -35,13 +31,10 @@ public class FernoClient implements ClientModInitializer {
 
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
             Extras.message(message.getString());
+            if (!overlay) AutoAccept.message(message.getString());
             if (!overlay) Anims.newMessage();
         });
         ClientReceiveMessageEvents.CHAT.register((message, signed, sender, params, time) -> Anims.newMessage());
-
-        KeyBinding.Category category = KeyBinding.Category.create(Identifier.of("fernovisual", "main"));
-        menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.fernovisual.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, category));
 
         HudElementRegistry.addLast(Identifier.of("fernovisual", "hud"), Hud::render);
         HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, vanilla -> (context, tick) -> {
@@ -112,9 +105,10 @@ public class FernoClient implements ClientModInitializer {
     }
 
     private void tick(MinecraftClient client) {
-        while (menuKey.wasPressed()) {
-            if (client.currentScreen == null) client.setScreen(new FernoScreen());
-        }
+        // клавишу меню выбирают в самом меню: Настройки, внизу
+        boolean menuDown = Keys.down(Config.menuKey);
+        if (menuDown && !menuWasDown && client.currentScreen == null) client.setScreen(new FernoScreen());
+        menuWasDown = menuDown;
         // Вместо обычного главного меню показываем своё
         if (Config.customMenu && !FernoMenu.showVanilla && client.currentScreen != null
                 && client.currentScreen.getClass() == TitleScreen.class) {

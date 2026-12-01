@@ -148,7 +148,6 @@ public final class Hud {
         if (Config.Module.PLAYERNEAR.active()) playerNear(c, mc, width, height);
 
         HudPanels.render(c, mc, width, height);
-        if (Config.Module.ENEMYARMOR.active()) EnemyArmor.render(c, mc, width, height);
 
         finish(c);
         Extras.hotbar(c, mc, width, height);

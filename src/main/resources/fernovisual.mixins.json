@@ -29,7 +29,9 @@
     "OutlineMixin",
     "ChatScreenAccessor",
     "PetMixin",
-    "HotbarSelectionMixin"
+    "HotbarSelectionMixin",
+    "MinecraftClientAccessor",
+    "ChatHudMixin"
   ],
   "injectors": {
     "defaultRequire": 0

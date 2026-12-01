@@ -118,6 +118,15 @@ public final class Friends {
 
     /** Красит ники друзей в зелёный, остальной текст (ранг, значки) оставляет как был */
     public static Text paint(Text original) {
+        return paint(original, false);
+    }
+
+    /** Для чата: кроме цвета ставит звёздочку перед ником друга, чтобы его было сразу видно */
+    public static Text chat(Text original) {
+        return paint(original, true);
+    }
+
+    private static Text paint(Text original, boolean star) {
         if (original == null || list.isEmpty()) return original;
         // разбираем текст на буквы, запоминая стиль каждой; коды цвета § превращаем в стиль
         StringBuilder letters = new StringBuilder();
@@ -142,9 +151,12 @@ public final class Friends {
             for (int i = range[0]; i < range[1]; i++) styles.set(i, styles.get(i).withColor(GREEN));
         }
         MutableText result = Text.empty();
+        java.util.Set<Integer> stars = new java.util.HashSet<>();
+        if (star) for (int[] range : found) stars.add(range[0]);
         int start = 0;
         for (int i = 1; i <= letters.length(); i++) {
-            if (i == letters.length() || !styles.get(i).equals(styles.get(start))) {
+            if (i == letters.length() || stars.contains(i) || !styles.get(i).equals(styles.get(start))) {
+                if (stars.contains(start)) result.append(Text.literal("★ ").setStyle(styles.get(start)));
                 result.append(Text.literal(letters.substring(start, i)).setStyle(styles.get(start)));
                 start = i;
             }

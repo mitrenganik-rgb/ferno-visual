@@ -19,6 +19,12 @@ public final class KnifeMoves {
         };
     }
 
+    /** В каком месте рукояти (вдоль ножа) его держит кулак */
+    static float grip(int knife) {
+        float[] at = {19.5f, 17f, 18f, 17f, 19f, 16.25f};
+        return at[knife];
+    }
+
     /** Вокруг чего нож крутится в своей плоскости: кольцо керамбита или рукоять */
     static float[] spinPivot(int knife) {
         if (knife == 0) return new float[]{3.09f, 2.74f};
@@ -38,9 +44,9 @@ public final class KnifeMoves {
             return inspect ? MotionArt.keys(t, 0.08f, 0, 0.42f, -360) : MotionArt.keys(t, 0, -360, 0.85f, 6, 1, 0);
         }
         if (knife == 5) {
-            // два оборота на пальцах, пауза и обратно
-            return inspect ? MotionArt.keys(t, 0.10f, 0, 0.40f, 720, 0.58f, 712, 0.86f, 0)
-                    : MotionArt.keys(t, 0, -360, 0.80f, 14, 1, 0);
+            // тычки зажаты в кулаке, поэтому клинок только качается вместе с кистью
+            return inspect ? MotionArt.keys(t, 0.08f, 0, 0.28f, -26, 0.48f, 18, 0.68f, -10, 0.88f, 0)
+                    : MotionArt.keys(t, 0, -70, 0.75f, 9, 1, 0);
         }
         return inspect ? 0 : MotionArt.keys(t, 0, -90, 0.7f, 8, 1, 0);
     }

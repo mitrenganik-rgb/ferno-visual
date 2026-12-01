@@ -29,6 +29,11 @@ public final class WorldFx {
         GizmoDrawing.line(a, b, color, width);
     }
 
+    /** Линия, которую видно и сквозь блоки. Нужна только для Entity ESP в одиночной игре */
+    static void lineThrough(Vec3d a, Vec3d b, int color, float width) {
+        GizmoDrawing.line(a, b, color, width).ignoreOcclusion();
+    }
+
     /** Четырёхугольник рисуем с обеих сторон */
     static void quad(Vec3d a, Vec3d b, Vec3d c, Vec3d d, int color) {
         DrawStyle style = DrawStyle.filled(color);

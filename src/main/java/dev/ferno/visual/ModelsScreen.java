@@ -65,7 +65,7 @@ public class ModelsScreen extends Screen {
             client.setScreen(new FernoScreen());
             return true;
         }
-        if (input.key() == GLFW.GLFW_KEY_RIGHT_SHIFT) {
+        if (input.key() == Config.menuKey) {
             close();
             return true;
         }

@@ -31,7 +31,7 @@ public class EquipmentRendererMixin {
                                        OrderedRenderCommandQueue queue, int light, Identifier texture, int outline,
                                        int order) {
         if (type == EquipmentModel.LayerType.WINGS) return asset;
-        Tints.begin(state);
+        Tints.begin(state, stack);
         return Tints.asset(asset, stack);
     }
 
@@ -40,7 +40,7 @@ public class EquipmentRendererMixin {
                              ItemStack stack, MatrixStack matrices, OrderedRenderCommandQueue queue, int light,
                              Identifier texture, int outline, int order, CallbackInfo info) {
         // элитры не красим, чтобы был виден плащ
-        if (type != EquipmentModel.LayerType.WINGS) Tints.begin(state);
+        if (type != EquipmentModel.LayerType.WINGS) Tints.begin(state, stack);
     }
 
     @Inject(method = RENDER, at = @At("RETURN"))

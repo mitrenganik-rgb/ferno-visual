@@ -184,7 +184,9 @@ public final class Weather {
                 int light = 0;
                 boolean pool = wet && puddle(originX + dx, originZ + dz);
                 if (dx < SIZE && (dx - RADIUS) * (dx - RADIUS) + (dz - RADIUS) * (dz - RADIUS) <= RADIUS * RADIUS) {
-                    int top = roof[dz * SIZE + dx];
+                    // мокрый пол ищем рядом с тобой по высоте: тогда он есть и в доме, и в пещере
+                    int top = wet ? floorTop(world, pos, originX + dx, originZ + dz, MathHelper.floor(p.getY()),
+                            roof[dz * SIZE + dx]) : roof[dz * SIZE + dx];
                     if (Math.abs(top - p.getY()) < 24) {
                         pos.set(originX + dx, top - 1, originZ + dz);
                         BlockState state = world.getBlockState(pos);
@@ -215,6 +217,19 @@ public final class Weather {
                 }
             }
         }
+    }
+
+    /** Высота первого воздуха над полом возле твоей высоты. Если рядом склон выше тебя, берём верх склона */
+    private static int floorTop(ClientWorld world, BlockPos.Mutable pos, int x, int z, int feet, int roofTop) {
+        boolean above = false;
+        for (int y = feet + 2; y >= feet - 24; y--) {
+            pos.set(x, y, z);
+            boolean solid = !world.getBlockState(pos).getCollisionShape(world, pos).isEmpty();
+            // пол это твёрдый блок, над которым пусто
+            if (solid && above) return y + 1;
+            above = !solid;
+        }
+        return roofTop;
     }
 
     /** Такую же полоску из соседнего ряда не добавляем, а растягиваем */

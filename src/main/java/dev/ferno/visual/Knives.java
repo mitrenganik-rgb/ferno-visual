@@ -17,6 +17,9 @@ public final class Knives {
 
     private static ItemStack lastSource, lastCopy;
     private static ItemStack[] parts;
+    private static ItemStack[] hands;
+    /** Из какого меча сделаны копии рук */
+    private static ItemStack handSource;
     private static int lastKnife = -1;
     private static long trickStart;
     private static boolean inspecting;
@@ -43,6 +46,8 @@ public final class Knives {
 
     private static ItemStack withModel(ItemStack stack, String model) {
         ItemStack copy = stack.copy();
+        // на руке не должно быть блеска зачарований
+        if (model.startsWith("hand")) copy.set(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, false);
         copy.set(DataComponentTypes.ITEM_MODEL, Identifier.of("fernovisual", "knife_" + model));
         return copy;
     }
@@ -98,16 +103,41 @@ public final class Knives {
      * двигаются клинок и вторая рукоять. draw рисует один предмет обычным способом игры
      */
     public static void draw(ItemStack stack, MatrixStack matrices, float side, Consumer<ItemStack> draw) {
+        // с рукой нож поднят выше, иначе кулак уезжает за нижний край экрана
+        boolean lifted = stack == lastCopy && Config.Module.KNIVES.active() && Config.Module.KNIVES.value("hands") != 2;
+        matrices.push();
+        if (lifted) matrices.translate(-side * 0.10f, 0.17f, -0.12f);
         one(stack, matrices, side, draw);
+        hand(stack, matrices, side, draw);
         // тычковых ножей два: второй во второй руке, если она пустая
         var player = MinecraftClient.getInstance().player;
         if (stack == lastCopy && lastKnife == DAGGERS && Config.Module.KNIVES.active() && player != null
                 && player.getOffHandStack().isEmpty()) {
             matrices.push();
-            matrices.translate(-side * 1.12f, 0, 0);
+            matrices.translate(-side * (lifted ? 0.92f : 1.12f), 0, 0);
             one(stack, matrices, side, draw);
+            hand(stack, matrices, side, draw);
             matrices.pop();
         }
+        matrices.pop();
+    }
+
+    /** Кулак на рукояти. Сам не крутится: крутится нож, а рука двигается целиком */
+    private static void hand(ItemStack stack, MatrixStack matrices, float side, Consumer<ItemStack> draw) {
+        int look = Config.Module.KNIVES.value("hands");
+        if (look == 2 || stack != lastCopy || !Config.Module.KNIVES.active()) return;
+        if (hands == null || handSource != lastCopy) {
+            handSource = lastCopy;
+            hands = new ItemStack[]{withModel(lastCopy, "hand"), withModel(lastCopy, "hand_skin")};
+        }
+        // модель руки сделана под одну точку рукояти, у каждого ножа сдвигаем её на свою
+        float shift = (KnifeMoves.grip(lastKnife) - 17) * 0.25f * 0.7071f;
+        float[] from = KnifeMoves.inHand(4.5f, 4.5f, side);
+        float[] to = KnifeMoves.inHand(4.5f + shift, 4.5f + shift, side);
+        matrices.push();
+        matrices.translate(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+        draw.accept(hands[look]);
+        matrices.pop();
     }
 
     private static void one(ItemStack stack, MatrixStack matrices, float side, Consumer<ItemStack> draw) {

@@ -70,9 +70,9 @@ public final class Config {
                 toggle("glow", "Свечение (явная пыль)", true)),
 
         ENTITYESP("Entity ESP", Tab.VISUAL, false,
-                "Рамки на тех, кого ты видишь. Сквозь стены не показывает. На FunTime выключен",
+                "Друзья зелёные, остальные белые. Сквозь стены только в одиночной игре. На FunTime выключен",
                 choice("style", "Вид", 0, "Уголки", "Коробка", "Круг под ногами"),
-                choice("color", "Цвет", 0, TINTS),
+                choice("color", "Цвет мобов и вещей", 0, TINTS),
                 toggle("players", "Игроки", true),
                 toggle("mobs", "Мобы", true),
                 toggle("items", "Вещи на земле", false),
@@ -106,6 +106,7 @@ public final class Config {
         KNIVES("Knives", Tab.VISUAL, false, "Ножи вместо мечей в руке. Видишь только ты",
                 choice("knife", "Нож", 0, "Керамбит", "Бабочка", "Штык-нож", "Кукри", "Танто", "Тычки"),
                 key("inspect", "Осмотреть нож", 86),
+                choice("hands", "Рука на ноже", 0, "Перчатка", "Кожа", "Без руки"),
                 toggle("equip", "Анимация, когда достаёшь", true)),
         HANDANIM("Hand animation", Tab.VISUAL, false, "Своё движение руки при ударе",
                 choice("style", "Вид", 0, "Свайп", "Выпад", "Оборот", "Рубящий", "Спокойный"),
@@ -159,8 +160,8 @@ public final class Config {
                 toggle("percent", "Прочность в процентах", true),
                 toggle("vertical", "Столбиком", false)),
         HOTBAR("Hotbar", Tab.HUD, false, "Красивый хотбар вместо обычного"),
-        ENEMYARMOR("Armor durability", Tab.HUD, false,
-                "Прочность брони игрока, на которого смотришь или кого бьёшь. На FunTime выключен"),
+        ENEMYARMOR("Armor durability", Tab.VISUAL, false,
+                "Красит броню противника: целая обычная, потом жёлтая, оранжевая, сломанная красная. На FunTime выключен"),
         TOTEMS("Totem bar", Tab.HUD, false, "Сколько тотемов в инвентаре",
                 toggle("zero", "Показывать, когда 0", true)),
         COOLDOWNS("Cooldowns HUD", Tab.HUD, false, "Перезарядка предметов из твоего инвентаря"),
@@ -224,6 +225,22 @@ public final class Config {
                 slider("aura", "Божья аура (примерно)", 3, 1, 20, " бл."),
                 slider("snow", "Снежок заморозка (примерно)", 5, 1, 20, " бл."),
                 slider("tornado", "Огненный смерч (примерно)", 10, 2, 30, " бл.")),
+        AUTOACCEPT("AutoAccept", Tab.UTILITIES, false,
+                "Сам пишет /tpaccept Ник, когда просят телепорт. В бою не принимает. На FunTime выключен",
+                toggle("friends", "Только от друзей", true)),
+        SERVERHELPER("ServerHelper", Tab.UTILITIES, false,
+                "Нажми на строку и выбери клавишу (Backspace убирает). Клавиша достаёт предмет в руку. На FunTime выключен",
+                key("trap", "Трапка", 0),
+                key("pearl", "Перл", 0),
+                key("plast", "Пласт", 0),
+                key("snow", "Снежок", 0),
+                key("tornado", "Огненный смерч", 0),
+                key("dust", "Явная пыль", 0),
+                key("disor", "Дезориентация", 0),
+                key("wind", "Заряд ветра", 0)),
+        FASTEXP("Fast Exp", Tab.UTILITIES, false,
+                "Держи ПКМ с пузырьком опыта: кидает быстрее. Только в одиночной игре",
+                slider("pause", "Пауза между бросками, тиков", 1, 0, 3, "")),
         HEALING("Healing Helper", Tab.UTILITIES, false, "Подсказывает, где лечилка. Сам не ест",
                 slider("hearts", "При сердцах", 6, 1, 10, "")),
         PREDICT("Predictions", Tab.UTILITIES, false, "Линия полёта и круг в точке падения",
@@ -305,12 +322,13 @@ public final class Config {
         public boolean blockedOnFuntime() {
             return this == AUTOSWAP || this == COOLDOWNS || this == TARGETESP || this == XRAY || this == ENTITYESP
                     || this == PLAYERNEAR || this == SHULKER || this == AUCHELPER || this == SCROLLER
-                    || this == AUTOLEAVE || this == USEPROGRESS || this == TARGETHUD || this == ENEMYARMOR;
+                    || this == AUTOLEAVE || this == USEPROGRESS || this == TARGETHUD || this == ENEMYARMOR
+                    || this == AUTOACCEPT || this == SERVERHELPER;
         }
 
         /** Это было бы читом против других игроков, поэтому работает только в твоём одиночном мире */
         public boolean singleplayerOnly() {
-            return this == SEEINVIS || this == SHIFTTAP;
+            return this == SEEINVIS || this == SHIFTTAP || this == FASTEXP;
         }
 
         /** Почему функция сейчас не работает, или null */
@@ -361,6 +379,8 @@ public final class Config {
     public static final int[] CLOCK_COLORS = {0xFFFFFF, 0x101216, 0xBFDCFF, 0x8FD0FF, 0x7CFFB2, 0xFFE27A,
             0xFF9D4D, 0xFF6B6B, 0xFF8FD0, 0xC59BFF};
     public static boolean customMenu = true;
+    /** Клавиша, которая открывает меню визуалов. 344 это правый Shift */
+    public static int menuKey = 344;
     /** Звуки включения и выключения функций и их громкость, % */
     public static boolean sounds = true;
     public static int soundVolume = 50;
@@ -451,17 +471,37 @@ public final class Config {
             }
             if (e.scale != 1) v.put("hud." + e.name() + ".scale", String.valueOf(Math.round(e.scale * 100)));
         }
-        v.put("color", String.valueOf(color));
-        v.put("armorRgb", String.valueOf(armorRgb));
-        StringBuilder cells = new StringBuilder();
-        for (boolean b : crosshair) cells.append(b ? '1' : '0');
-        v.put("crosshair", cells.toString());
+        if (color != 0) v.put("color", String.valueOf(color));
+        if (armorRgb != 0x8A5CFF) v.put("armorRgb", String.valueOf(armorRgb));
+        // прицел кладём в код, только если ты его перерисовал
+        boolean[] mine = crosshair.clone();
+        defaultCrosshair();
+        boolean changed = !java.util.Arrays.equals(mine, crosshair);
+        System.arraycopy(mine, 0, crosshair, 0, mine.length);
+        if (changed) {
+            StringBuilder cells = new StringBuilder();
+            for (boolean b : crosshair) cells.append(b ? '1' : '0');
+            v.put("crosshair", cells.toString());
+        }
         return ConfigCode.encode(v);
+    }
+
+    /** Все названия, которые могут быть в коде конфига */
+    private static java.util.List<String> codeKeys() {
+        java.util.List<String> keys = new java.util.ArrayList<>(java.util.List.of("color", "armorRgb", "crosshair"));
+        for (Module m : Module.values()) {
+            keys.add(m.name());
+            for (Setting s : m.settings) keys.add(m.name() + "." + s.id);
+        }
+        for (Element e : Element.values()) {
+            for (String part : new String[]{".x", ".y", ".scale"}) keys.add("hud." + e.name() + part);
+        }
+        return keys;
     }
 
     /** Применяет код. false, если код не наш: тогда ничего не меняется */
     public static boolean apply(String code) {
-        java.util.Map<String, String> decoded = ConfigCode.decode(code);
+        java.util.Map<String, String> decoded = ConfigCode.decode(code, codeKeys());
         if (decoded == null) return false;
         Properties p = new Properties();
         p.putAll(decoded);
@@ -479,6 +519,8 @@ public final class Config {
         }
         color = number(p, "color", 0, 0, COLORS.length - 1);
         armorRgb = number(p, "armorRgb", 0x8A5CFF, 0, 0xFFFFFF);
+        // если прицела в коде нет, значит у друга обычный
+        defaultCrosshair();
         String cells = p.getProperty("crosshair", "");
         if (cells.length() == crosshair.length) {
             for (int i = 0; i < crosshair.length; i++) crosshair[i] = cells.charAt(i) == '1';
@@ -525,6 +567,7 @@ public final class Config {
         // с 1.8.0 список обоев новый, поэтому ключ другой: сначала стоит «Озеро»
         wallpaper = number(p, "wallpaper2", 0, 0, FernoMenu.OWN);
         customMenu = Boolean.parseBoolean(p.getProperty("customMenu", "true"));
+        menuKey = number(p, "menuKey", 344, 32, 348);
         clockFont = number(p, "clockFont", 0, 0, 4);
         clockAlpha = number(p, "clockAlpha", 100, 20, 100);
         clockSize = number(p, "clockSize", 100, 60, 150);
@@ -561,6 +604,7 @@ public final class Config {
         p.setProperty("menuOpacity", String.valueOf(menuOpacity));
         p.setProperty("wallpaper2", String.valueOf(wallpaper));
         p.setProperty("customMenu", String.valueOf(customMenu));
+        p.setProperty("menuKey", String.valueOf(menuKey));
         p.setProperty("clockFont", String.valueOf(clockFont));
         p.setProperty("clockAlpha", String.valueOf(clockAlpha));
         p.setProperty("clockSize", String.valueOf(clockSize));

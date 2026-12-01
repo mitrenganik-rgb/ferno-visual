@@ -19,7 +19,7 @@ import java.util.Locale;
 public class FernoScreen extends Screen {
     private static final int W = 430, H = 270, SIDE = 112;
     private static final int WHITE = 0xFFFFFFFF, GRAY = 0xFFAAADB5, DIM = 0xFF8C8F98;
-    private static final int SETTINGS_HEIGHT = 242;
+    private static final int SETTINGS_HEIGHT = 276;
     private static final int PANEL_W = 164, PANEL_GAP = 6;
     private static Config.Tab tab = Config.Tab.VISUAL;
 
@@ -44,6 +44,7 @@ public class FernoScreen extends Screen {
     private Setting dragging;
     private Setting keyCapture;
     private boolean binding;       // ждём клавишу для bind
+    private boolean menuCapture;   // ждём новую клавишу открытия меню
     private int pendingBind;       // выбрана, ждём Enter
 
     public FernoScreen() {
@@ -589,6 +590,8 @@ public class FernoScreen extends Screen {
         button(c, x, row(180), 297, "Звуки включения функций: " + (Config.sounds ? "вкл" : "выкл"));
         drawSlider(c, 2, "Громкость звуков: " + Config.soundVolume + "%", (Config.soundVolume - 10) / 90f, 204);
         Draw.text(c, "Настройки функций: ПКМ по функции", x, row(230), DIM);
+        button(c, x, row(248), 297, menuCapture ? "Нажми клавишу... (Esc: отмена)"
+                : "Открытие меню визуалов: " + Keys.name(Config.menuKey));
         c.disableScissor();
 
         Draw.text(c, "FERNO VISUAL v" + version() + "  •  Minecraft 1.21.11", x, H - 15, DIM);
@@ -773,6 +776,8 @@ public class FernoScreen extends Screen {
         } else if (inside(mx, my, x, row(180), 297, 18)) {
             Config.sounds = !Config.sounds;
             Sounds.play(client, true);
+        } else if (inside(mx, my, x, row(248), 297, 18)) {
+            menuCapture = true;
         } else if (inside(mx, my, x, row(154), 297, 18)) {
             for (Config.Element e : Config.Element.values()) {
                 e.x = e.y = -1;
@@ -810,6 +815,15 @@ public class FernoScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyInput input) {
+        if (menuCapture) {
+            // T занята чатом, E инвентарём: их брать не даём
+            if (input.key() >= 32 && input.key() != GLFW.GLFW_KEY_ESCAPE && input.key() != 'T' && input.key() != 'E') {
+                Config.menuKey = input.key();
+                Config.save();
+            }
+            menuCapture = false;
+            return true;
+        }
         if (binding) {
             if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
                 binding = false;
@@ -822,20 +836,24 @@ public class FernoScreen extends Screen {
                     Config.save();
                 }
                 binding = false;
-            } else if (input.key() != GLFW.GLFW_KEY_RIGHT_SHIFT && input.key() > 0) {
+            } else if (input.key() != Config.menuKey && input.key() > 0) {
                 pendingBind = input.key();
             }
             return true;
         }
         if (keyCapture != null) {
-            if (input.key() != GLFW.GLFW_KEY_ESCAPE && input.key() > 0) {
+            if (input.key() == GLFW.GLFW_KEY_BACKSPACE || input.key() == GLFW.GLFW_KEY_DELETE) {
+                keyCapture.value = 0;
+                Config.save();
+            } else if (input.key() != GLFW.GLFW_KEY_ESCAPE && input.key() > 0) {
                 keyCapture.value = input.key();
                 Config.save();
             }
             keyCapture = null;
             return true;
         }
-        if (input.key() == GLFW.GLFW_KEY_RIGHT_SHIFT) {
+        // если для меню выбрана буква, во время набора текста она просто печатается
+        if (input.key() == Config.menuKey && (input.key() >= 256 || !searchFocused && !(configOpen() && configs.typing))) {
             close();
             return true;
         }

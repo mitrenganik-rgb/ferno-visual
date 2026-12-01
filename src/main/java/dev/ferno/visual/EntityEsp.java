@@ -9,8 +9,9 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.math.Vec3d;
 
 /**
- * Entity ESP: рамки только на тех, до кого есть прямой взгляд. Невидимых не показывает,
- * линии не проходят сквозь стены, на FunTime функция выключена
+ * Entity ESP: рамки на сущностях. Друзья зелёные, остальные игроки белые. Невидимых не показывает.
+ * Сквозь стены (и только тех, кто не на шифте) видно в одиночной игре. На серверах это был бы
+ * чит против других игроков, поэтому там рамки есть только на тех, до кого есть прямой взгляд
  */
 public final class EntityEsp {
     private static final int LIMIT = 24;
@@ -28,13 +29,21 @@ public final class EntityEsp {
             boolean item = entity instanceof ItemEntity;
             boolean mob = !player && entity instanceof LivingEntity && !(entity instanceof ArmorStandEntity);
             if (!(player && m.flag("players") || mob && m.flag("mobs") || item && m.flag("items"))) continue;
-            if (!mc.player.canSee(entity)) continue;
+            boolean seen = mc.player.canSee(entity);
+            // за стеной: только в своём мире и только если цель не крадётся
+            boolean through = !seen && mc.isInSingleplayer() && !entity.isSneaking();
+            if (!seen && !through) continue;
             drawn++;
-            int color = player && Friends.is(entity.getName().getString()) ? Friends.GREEN
-                    : Config.tint(m.value("color"));
+            int color = !player ? Config.tint(m.value("color"))
+                    : Friends.is(entity.getName().getString()) ? Friends.GREEN : 0xFFFFFFFF;
             color = Draw.alpha(color, 235);
             Vec3d base = entity.getLerpedPos(tickDelta);
             double half = entity.getWidth() / 2 + 0.08, height = entity.getHeight() + 0.12;
+            if (through) {
+                // за стеной всегда рисуем коробку линиями поверх блоков
+                outline(base, half, height, color);
+                continue;
+            }
             switch (m.value("style")) {
                 case 1 -> box(base, half, height, color);
                 case 2 -> {
@@ -58,6 +67,17 @@ public final class EntityEsp {
                 WorldFx.line(corner, corner.add(0, top == 0 ? leg : -leg, 0), color, 3f);
                 WorldFx.line(corner, corner.add(-side.x * s * 0.4, 0, -side.z * s * 0.4), color, 3f);
             }
+        }
+    }
+
+    private static void outline(Vec3d base, double half, double height, int color) {
+        Vec3d[] low = {base.add(-half, 0, -half), base.add(half, 0, -half), base.add(half, 0, half),
+                base.add(-half, 0, half)};
+        for (int i = 0; i < 4; i++) {
+            Vec3d a = low[i], b = low[(i + 1) % 4];
+            WorldFx.lineThrough(a, b, color, 2f);
+            WorldFx.lineThrough(a.add(0, height, 0), b.add(0, height, 0), color, 2f);
+            WorldFx.lineThrough(a, a.add(0, height, 0), color, 2f);
         }
     }
 

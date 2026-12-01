@@ -130,6 +130,8 @@ public final class Features {
         }
         fakePlayer(mc);
         Pets.tick(mc);
+        ServerHelper.tick(mc);
+        FastExp.tick(mc);
         Particles.tick(mc);
         kills(mc);
         fire(mc);
