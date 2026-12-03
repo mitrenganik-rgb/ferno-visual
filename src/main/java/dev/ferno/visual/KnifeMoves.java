@@ -21,7 +21,7 @@ public final class KnifeMoves {
 
     /** В каком месте рукояти (вдоль ножа) его держит кулак */
     static float grip(int knife) {
-        float[] at = {19.5f, 17f, 18f, 17f, 19f, 16.25f};
+        float[] at = {19.5f, 17f, 18f, 17f, 19f, 16.25f, 18f, 17f};
         return at[knife];
     }
 

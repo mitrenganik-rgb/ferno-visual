@@ -31,6 +31,7 @@ public class FernoClient implements ClientModInitializer {
 
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
             Extras.message(message.getString());
+            Notices.message(message.getString());
             if (!overlay) AutoAccept.message(message.getString());
             if (!overlay) Anims.newMessage();
         });
@@ -71,12 +72,15 @@ public class FernoClient implements ClientModInitializer {
             ScreenEvents.afterRender(screen).register((current, context, mouseX, mouseY, delta) -> {
                 AucHelper.render(current, context);
                 InventoryTools.render(current, context);
+                Sorter.render(current, context, mouseX, mouseY);
                 Shulker.render(current, context, mouseX, mouseY);
             });
             if (screen instanceof ChatScreen chat) ChatHelp.attach(chat);
             if (screen instanceof HandledScreen<?>) {
                 ScreenKeyboardEvents.allowKeyPress(screen)
                         .register((current, input) -> !InventoryTools.key(current, input));
+                ScreenMouseEvents.allowMouseClick(screen).register((current, click) -> !Sorter.click(current, click));
+                ScreenEvents.remove(screen).register(current -> Sorter.closed());
                 ScreenMouseEvents.allowMouseScroll(screen)
                         .register((current, x, y, horizontal, vertical) -> !InventoryTools.scroll(current, vertical));
             }
@@ -87,6 +91,8 @@ public class FernoClient implements ClientModInitializer {
                 world.isClient() && Features.isBot(entity) ? ActionResult.FAIL : ActionResult.PASS);
 
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING
+                .register(FrameSync::restore);
 
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
             if (world.isClient() && !player.isSpectator()) {
@@ -120,14 +126,25 @@ public class FernoClient implements ClientModInitializer {
         Features.tick(client);
     }
 
-    /** Включает бег, когда идёшь вперёд. Те же условия, что и у обычного бега */
+    private boolean sprintHeld;
+
+    /**
+     * Включает бег, когда идёшь вперёд. Нажимаем саму клавишу бега, тогда игра сама решает про голод и
+     * препятствия и возвращает бег после удара и остановки: раньше он иногда не включался
+     */
     private void autoSprint(MinecraftClient client) {
         var player = client.player;
-        if (!Config.Module.AUTOSPRINT.active() || player == null || client.currentScreen != null) return;
-        if (client.options.forwardKey.isPressed() && !player.isSneaking() && !player.isUsingItem()
-                && !player.horizontalCollision && player.getHungerManager().getFoodLevel() > 6
-                && !player.isSprinting()) {
-            player.setSprinting(true);
+        boolean want = Config.Module.AUTOSPRINT.active() && player != null && client.currentScreen == null
+                && client.options.forwardKey.isPressed() && !player.isSneaking() && !player.isUsingItem();
+        if (want) {
+            client.options.sprintKey.setPressed(true);
+            sprintHeld = true;
+            if (!player.isSprinting() && !player.horizontalCollision && player.getHungerManager().getFoodLevel() > 6) {
+                player.setSprinting(true);
+            }
+        } else if (sprintHeld) {
+            client.options.sprintKey.setPressed(false);
+            sprintHeld = false;
         }
     }
 }

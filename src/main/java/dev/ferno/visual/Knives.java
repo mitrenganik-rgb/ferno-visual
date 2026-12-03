@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 
 /** Knives: меч в твоей руке выглядит как нож. Сам предмет не меняется, сервер этого не видит */
 public final class Knives {
-    private static final String[] MODELS = {"karambit", "butterfly", "bayonet", "kukri", "tanto", "daggers"};
+    private static final String[] MODELS = {"karambit", "butterfly", "bayonet", "kukri", "m9", "daggers", "skeleton", "kunai"};
     private static final int DAGGERS = 5;
     private static final String[] PARTS = {"butterfly_handle_a", "butterfly_blade", "butterfly_handle_b"};
 
@@ -26,6 +26,16 @@ public final class Knives {
     private static boolean keyWasDown;
     private static int lastSlot = -1;
     private static boolean heldSword;
+
+    /** Рисовать ли настоящую руку игры (со скином) вместо модели-перчатки */
+    public static boolean vanillaArm(ItemStack mainHand) {
+        return isKnife(mainHand) && Config.Module.KNIVES.value("hands") == 0;
+    }
+
+    /** У тычков две руки */
+    public static boolean twoKnives() {
+        return Config.Module.KNIVES.value("knife") == DAGGERS;
+    }
 
     public static boolean isKnife(ItemStack stack) {
         return Config.Module.KNIVES.active() && !stack.isEmpty() && stack.isIn(ItemTags.SWORDS);
@@ -104,7 +114,7 @@ public final class Knives {
      */
     public static void draw(ItemStack stack, MatrixStack matrices, float side, Consumer<ItemStack> draw) {
         // с рукой нож поднят выше, иначе кулак уезжает за нижний край экрана
-        boolean lifted = stack == lastCopy && Config.Module.KNIVES.active() && Config.Module.KNIVES.value("hands") != 2;
+        boolean lifted = stack == lastCopy && Config.Module.KNIVES.active() && Config.Module.KNIVES.value("hands") > 0 && Config.Module.KNIVES.value("hands") < 3;
         matrices.push();
         if (lifted) matrices.translate(-side * 0.10f, 0.17f, -0.12f);
         one(stack, matrices, side, draw);
@@ -125,10 +135,10 @@ public final class Knives {
     /** Кулак на рукояти. Сам не крутится: крутится нож, а рука двигается целиком */
     private static void hand(ItemStack stack, MatrixStack matrices, float side, Consumer<ItemStack> draw) {
         int look = Config.Module.KNIVES.value("hands");
-        if (look == 2 || stack != lastCopy || !Config.Module.KNIVES.active()) return;
+        if (look == 0 || look == 3 || stack != lastCopy || !Config.Module.KNIVES.active()) return;
         if (hands == null || handSource != lastCopy) {
             handSource = lastCopy;
-            hands = new ItemStack[]{withModel(lastCopy, "hand"), withModel(lastCopy, "hand_skin")};
+            hands = new ItemStack[]{null, withModel(lastCopy, "hand"), withModel(lastCopy, "hand_skin")};
         }
         // модель руки сделана под одну точку рукояти, у каждого ножа сдвигаем её на свою
         float shift = (KnifeMoves.grip(lastKnife) - 17) * 0.25f * 0.7071f;

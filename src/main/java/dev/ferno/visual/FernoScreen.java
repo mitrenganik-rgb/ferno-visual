@@ -130,7 +130,7 @@ public class FernoScreen extends Screen {
     }
 
     private int panel(int extra) {
-        return Draw.alpha(0x202329, Math.min(255, Config.menuOpacity * 255 / 100 + extra));
+        return Draw.alpha(0x2C2F38, Math.min(255, Config.menuOpacity * 255 / 100 + extra));
     }
 
     @Override
@@ -468,6 +468,8 @@ public class FernoScreen extends Screen {
                 Effects.totem(client.player);
                 close(); // чтобы было видно; в 3-м лице (F5) виднее
             }
+        } else if (opened == Config.Module.GRAFFITI) {
+            Graffiti.clear();
         } else if (opened == Config.Module.FAKEPLAYER) {
             Features.moveBot();
         }

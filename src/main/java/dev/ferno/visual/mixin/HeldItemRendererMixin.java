@@ -14,6 +14,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.Arm;
 import net.minecraft.util.Hand;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -22,7 +23,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Custom hand: двигаем и меняем размер рук */
 @Mixin(HeldItemRenderer.class)
-public class HeldItemRendererMixin {
+public abstract class HeldItemRendererMixin {
+    /** Рука игры без предмета: её и рисуем под ножом, она со скином игрока */
+    @Shadow
+    protected abstract void renderArmHoldingItem(MatrixStack matrices, OrderedRenderCommandQueue queue, int light,
+                                                 float equip, float swing, Arm arm);
+
     /** Knives: для отрисовки подменяем меч копией с моделью ножа */
     @ModifyVariable(method = "renderFirstPersonItem", at = @At("HEAD"), argsOnly = true)
     private ItemStack ferno$knife(ItemStack stack) {
@@ -30,7 +36,7 @@ public class HeldItemRendererMixin {
     }
 
     /** Knives: во время анимации нож рисуется с поворотами вокруг своих осей */
-    @Redirect(method = "renderFirstPersonItem", at = @At(value = "INVOKE",
+    @Redirect(method = "renderFirstPersonItem", require = 0, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/render/item/HeldItemRenderer;renderItem(Lnet/minecraft/entity/LivingEntity;"
                     + "Lnet/minecraft/item/ItemStack;Lnet/minecraft/item/ItemDisplayContext;"
                     + "Lnet/minecraft/client/util/math/MatrixStack;"
@@ -52,7 +58,10 @@ public class HeldItemRendererMixin {
         if (hand == Hand.MAIN_HAND && Knives.isKnife(player.getMainHandStack())) Knives.animate(matrices, side, swing);
         if (hand == Hand.MAIN_HAND) HandAnim.apply(matrices, side, swing);
         Config.Module m = Config.Module.HAND;
-        if (!m.active()) return;
+        if (!m.active()) {
+            ferno$arms(player, hand, arm, swing, equip, matrices, queue, light);
+            return;
+        }
         float size = m.value("size") / 100f;
         float x = side * (0.56f + m.value("x") / 100f);
         float y = -0.52f + m.value("y") / 100f;
@@ -61,6 +70,17 @@ public class HeldItemRendererMixin {
         matrices.translate(x, y, z);
         matrices.scale(size, size, size);
         matrices.translate(-side * 0.56f, 0.52f, 0.72f);
+        ferno$arms(player, hand, arm, swing, equip, matrices, queue, light);
+    }
+
+    /** Knives: настоящая рука как в Minecraft под ножом. У тычков вторая рука с другой стороны */
+    private void ferno$arms(AbstractClientPlayerEntity player, Hand hand, Arm arm, float swing, float equip,
+                            MatrixStack matrices, OrderedRenderCommandQueue queue, int light) {
+        if (hand != Hand.MAIN_HAND || !Knives.vanillaArm(player.getMainHandStack())) return;
+        renderArmHoldingItem(matrices, queue, light, equip, swing, arm);
+        if (Knives.twoKnives() && player.getOffHandStack().isEmpty()) {
+            renderArmHoldingItem(matrices, queue, light, equip, swing, arm.getOpposite());
+        }
     }
 
     @Inject(method = "renderFirstPersonItem", at = @At("RETURN"))

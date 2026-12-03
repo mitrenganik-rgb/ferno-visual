@@ -59,6 +59,8 @@ public final class Hud {
     public static void render(DrawContext c, RenderTickCounter tick) {
         Draw.hudFade(true);
         try {
+            Nametags.render(c, tick.getTickProgress(false));
+            Graffiti.hud(c, c.getScaledWindowWidth(), c.getScaledWindowHeight());
             elements(c, tick);
         } finally {
             Draw.hudFade(false);
@@ -75,6 +77,7 @@ public final class Hud {
         closes.clear();
 
         lowHp(c, mc, width, height);
+        Notices.render(c, width);
 
         Toasts.update();
         // если выключили сам watermark, даём ему показать это и пропасть
@@ -326,7 +329,7 @@ public final class Hud {
         int accent = Config.accent();
         // тонкая рамка и фон с оттенком цвета клиента
         Draw.round(c, x - 1, y - 1, w + 2, h + 2, 11, Draw.alpha(Draw.mix(0x2A2B35, accent, 0.35f), 150));
-        Draw.round(c, x, y, w, h, 10, Draw.alpha(Draw.mix(0x14151C, accent, 0.10f), 232));
+        Draw.round(c, x, y, w, h, 10, Draw.alpha(Draw.mix(0x24262E, accent, 0.10f), 232));
 
         Draw.polygon(c, "arrowUp", ARROW_UP, x + 8, y + 6, 5, 10, accent);
         Draw.polygon(c, "arrowDown", ARROW_DOWN, x + 15, y + 8, 5, 10, accent);
@@ -346,7 +349,7 @@ public final class Hud {
             if (entry != null) {
                 PlayerSkinDrawer.draw(c, entry.getSkinTextures(), x + 8, row + 2, 14);
                 // срезаем уголки лица, чтобы оно выглядело круглее
-                int corner = Draw.alpha(Draw.mix(0x14151C, accent, 0.10f), 255);
+                int corner = Draw.alpha(Draw.mix(0x24262E, accent, 0.10f), 255);
                 for (int cx : new int[]{x + 8, x + 21}) {
                     for (int cy : new int[]{row + 2, row + 15}) c.fill(cx, cy, cx + 1, cy + 1, corner);
                 }

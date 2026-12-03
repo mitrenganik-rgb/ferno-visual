@@ -4,7 +4,7 @@ package dev.ferno.visual;
 public final class CosmeticArt {
     private static final double TAU = Math.PI * 2;
     public static final String[] HATS = {"Санта", "Колпак эльфа", "Цилиндр", "Корона", "Нимб", "Оленьи рога",
-            "Ушки"};
+            "Ушки", "Клоун"};
     public static final String[] BOOTS = {"Санта", "Эльфийские", "Неоновые", "Огненные"};
 
     /** Место и поворот части тела: x вправо, y вверх, z вперёд */
@@ -41,7 +41,7 @@ public final class CosmeticArt {
                 argb(255, light(rgb, k)));
     }
 
-    private static void box(CircleArt.Sink out, Frame f, double x0, double y0, double z0, double x1, double y1,
+    static void box(CircleArt.Sink out, Frame f, double x0, double y0, double z0, double x1, double y1,
                             double z1, int rgb) {
         double[] a = f.at(x0, y0, z0), b = f.at(x1, y0, z0), c = f.at(x1, y1, z0), d = f.at(x0, y1, z0);
         double[] e = f.at(x0, y0, z1), g = f.at(x1, y0, z1), h = f.at(x1, y1, z1), i = f.at(x0, y1, z1);
@@ -95,6 +95,7 @@ public final class CosmeticArt {
             case 3 -> crown(out, f, time);
             case 4 -> halo(out, f, time);
             case 5 -> antlers(out, f, time);
+            case 7 -> clown(out, f, time);
             default -> ears(out, f);
         }
     }
@@ -199,6 +200,111 @@ public final class CosmeticArt {
         // красный нос, как у оленя Рудольфа
         ball(out, f, 0, 0.17, 0.265, 0.055, 0xFF2130);
         spot(out, f.at(0, 0.17, 0.325), argb(90 + (int) (50 * Math.sin(time * 4)), 0xFF4050), 11f);
+    }
+
+    /** «Лицо» с фото: оливковая шапка, бордовая полоса с жёлтой меткой, чёрный козырёк, зелёные глаза.
+     *  Рисуется пикселями 8х8 по передней стороне головы, шапка обнимает макушку и бока */
+    private static final String[] FACE = {
+            "oooooooo",
+            "oooooooo",
+            "mmmyymmm",
+            "kkkkkkkk",
+            "hssssssh",
+            "hsssssss",
+            "hwgssgws",
+            "hsssssss"};
+
+    private static void clown(CircleArt.Sink out, Frame f, double time) {
+        double px = 0.47 / 8, left = -0.235, top = 0.47, lift = 0.012;
+        for (int row = 0; row < 8; row++) {
+            for (int col = 0; col < 8; col++) {
+                int rgb;
+                switch (FACE[row].charAt(col)) {
+                    case 'o' -> rgb = 0x6F7A33;
+                    case 'm' -> rgb = 0x7A2B2B;
+                    case 'y' -> rgb = 0xC9B24A;
+                    case 'k' -> rgb = 0x101012;
+                    case 'h' -> rgb = 0xA9A55A;
+                    case 'w' -> rgb = 0xE8E2CF;
+                    case 'g' -> rgb = 0x1F6B2B;
+                    default -> rgb = 0xEFC9B3;
+                }
+                double x0 = left + col * px, y1 = top - row * px;
+                box(out, f, x0, y1 - px, 0.235, x0 + px, y1, 0.235 + lift, rgb);
+            }
+        }
+        // шапка: макушка, затылок и бока тем же оливковым и бордовым
+        box(out, f, -0.25, top - 3 * px, -0.25, 0.25, top + 0.03, 0.235, 0x6F7A33);
+        box(out, f, -0.252, top - 3 * px, -0.252, 0.252, top - 2 * px, 0.2, 0x7A2B2B);
+        box(out, f, -0.254, top - 4 * px, -0.254, 0.254, top - 3 * px, 0.2, 0x101012);
+        // шапка выше козырька спереди перекрыта передним рядом пикселей, поэтому добавим мягкий блик
+        spot(out, f.at(0, top + 0.03, 0.0), argb(70 + (int) (40 * Math.sin(time * 2)), 0xC9D060), 9f);
+    }
+
+    public static final String[] MODELS = {"Парень из блоков", "Боевая курица"};
+
+    /** Голова модели: кубик чуть больше настоящей головы. Начало в шее, как у шапок */
+    public static void modelHead(CircleArt.Sink out, Frame f, int style, double time) {
+        if (style == 0) {
+            int skin = 0xE8A33D;
+            box(out, f, -0.25, -0.01, -0.25, 0.25, 0.49, 0.25, skin);
+            box(out, f, -0.14, 0.27, 0.25, -0.07, 0.36, 0.262, 0x15151A);
+            box(out, f, 0.07, 0.27, 0.25, 0.14, 0.36, 0.262, 0x15151A);
+            box(out, f, -0.1, 0.1, 0.25, 0.1, 0.14, 0.262, 0x7A3B12);
+            box(out, f, -0.14, 0.14, 0.25, -0.1, 0.18, 0.262, 0x7A3B12);
+            box(out, f, 0.1, 0.14, 0.25, 0.14, 0.18, 0.262, 0x7A3B12);
+        } else {
+            int white = 0xF6F6F0;
+            box(out, f, -0.25, -0.01, -0.25, 0.25, 0.49, 0.25, white);
+            // красный гребень и серёжка
+            box(out, f, -0.05, 0.49, -0.12, 0.05, 0.6, 0.12, 0xD8232F);
+            box(out, f, -0.035, 0.6, -0.04, 0.035, 0.66, 0.08, 0xD8232F);
+            box(out, f, -0.04, 0.0, 0.25, 0.04, 0.1, 0.275, 0xD8232F);
+            // клюв
+            box(out, f, -0.07, 0.16, 0.25, 0.07, 0.26, 0.37, 0xF2B01E);
+            box(out, f, -0.15, 0.3, 0.25, -0.09, 0.38, 0.262, 0x15151A);
+            box(out, f, 0.09, 0.3, 0.25, 0.15, 0.38, 0.262, 0x15151A);
+            // сердитые брови
+            box(out, f, -0.17, 0.39, 0.25, -0.07, 0.41, 0.265, 0x7C2A2A);
+            box(out, f, 0.07, 0.39, 0.25, 0.17, 0.41, 0.265, 0x7C2A2A);
+        }
+    }
+
+    /** Туловище; начало у ног на земле */
+    public static void modelBody(CircleArt.Sink out, Frame f, int style) {
+        if (style == 0) {
+            box(out, f, -0.27, 0.71, -0.17, 0.27, 1.42, 0.17, 0x2F9E9A);
+            box(out, f, -0.27, 0.71, -0.17, 0.27, 0.78, 0.17, 0x1F6F6C);
+        } else {
+            box(out, f, -0.27, 0.71, -0.17, 0.27, 1.42, 0.17, 0xF6F6F0);
+            box(out, f, -0.2, 0.75, 0.17, 0.2, 1.1, 0.19, 0xE6E2D2);
+            // хвост из перьев
+            box(out, f, -0.14, 1.0, -0.36, 0.14, 1.5, -0.17, 0xE6E2D2);
+            box(out, f, -0.07, 1.4, -0.34, 0.07, 1.6, -0.2, 0xD8232F);
+        }
+    }
+
+    /** Рука: начало в плече, вниз по y */
+    public static void modelArm(CircleArt.Sink out, Frame f, int style, int side) {
+        double x0 = side > 0 ? 0 : -0.27, x1 = side > 0 ? 0.27 : 0;
+        if (style == 0) {
+            box(out, f, x0, -0.7, -0.14, x1, 0.04, 0.14, 0xE8A33D);
+            box(out, f, x0, -0.34, -0.15, x1, 0.04, 0.15, 0x2F9E9A);
+        } else {
+            box(out, f, x0, -0.7, -0.12, x1, 0.04, 0.12, 0xF6F6F0);
+            box(out, f, x0, -0.7, -0.12, x1, -0.58, 0.12, 0xE6E2D2);
+        }
+    }
+
+    /** Нога: начало в бедре, вниз по y */
+    public static void modelLeg(CircleArt.Sink out, Frame f, int style) {
+        if (style == 0) {
+            box(out, f, -0.13, -0.74, -0.15, 0.13, 0.0, 0.15, 0x2B3A67);
+            box(out, f, -0.14, -0.74, -0.16, 0.14, -0.62, 0.17, 0x1B2340);
+        } else {
+            box(out, f, -0.045, -0.74, -0.045, 0.045, 0.0, 0.045, 0xF2B01E);
+            box(out, f, -0.12, -0.74, -0.08, 0.12, -0.7, 0.14, 0xF2B01E);
+        }
     }
 
     private static void ears(CircleArt.Sink out, Frame f) {

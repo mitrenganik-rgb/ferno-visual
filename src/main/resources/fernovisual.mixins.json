@@ -31,7 +31,9 @@
     "PetMixin",
     "HotbarSelectionMixin",
     "MinecraftClientAccessor",
-    "ChatHudMixin"
+    "ChatHudMixin",
+    "NameLabelMixin",
+    "ItemPhysicsMixin"
   ],
   "injectors": {
     "defaultRequire": 0

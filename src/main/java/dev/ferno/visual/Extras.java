@@ -40,6 +40,13 @@ public final class Extras {
     private static final long COMBAT = 40_000;
     private static float lastHealth;
 
+    private static long lastPlayerHit;
+
+    /** Ты сам бил игрока за последние 10 секунд. Для AutoAccept важно только это, а не общий режим боя */
+    public static boolean hitPlayerRecently() {
+        return System.currentTimeMillis() - lastPlayerHit < 10_000;
+    }
+
     public static boolean inCombat() {
         return System.currentTimeMillis() - lastCombat < COMBAT;
     }
@@ -68,7 +75,10 @@ public final class Extras {
             target = living;
             targetTime = System.currentTimeMillis();
         }
-        if (entity instanceof PlayerEntity && entity != Features.bot()) lastCombat = System.currentTimeMillis();
+        if (entity instanceof PlayerEntity && entity != Features.bot()) {
+            lastCombat = System.currentTimeMillis();
+            lastPlayerHit = lastCombat;
+        }
         shiftTap(mc);
     }
 

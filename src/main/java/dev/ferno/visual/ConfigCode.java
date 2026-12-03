@@ -18,6 +18,7 @@ import java.util.zip.Inflater;
  */
 public final class ConfigCode {
     private static final String HEAD = "F2-";
+    private static final String NAMED = "FV-";
     private static final String OLD = "FERNO1-";
     private static final int LIMIT = 100_000;
     private static final String CROSSHAIR = "crosshair";
@@ -62,6 +63,27 @@ public final class ConfigCode {
         return HEAD + Base64.getUrlEncoder().withoutPadding().encodeToString(out.toByteArray());
     }
 
+    /** Код вида FV-Имя~данные. Пробелы в имени заменяются на «_», чтобы код не ломался при пересылке */
+    public static String named(String code, String name) {
+        String clean = code.replaceAll("\\s+", "");
+        String body;
+        if (clean.startsWith(NAMED)) body = clean.substring(clean.indexOf('~') + 1);
+        else if (clean.startsWith(HEAD)) body = clean.substring(HEAD.length());
+        else return code;
+        String safe = name.trim().replaceAll("\\s+", "_").replace("~", "");
+        if (safe.length() > 24) safe = safe.substring(0, 24);
+        return NAMED + safe + "~" + body;
+    }
+
+    /** Имя конфига из кода FV-Имя~данные или null */
+    public static String nameOf(String code) {
+        if (code == null) return null;
+        String clean = code.replaceAll("\\s+", "");
+        int tilde = clean.indexOf('~');
+        if (!clean.startsWith(NAMED) || tilde <= NAMED.length()) return null;
+        return clean.substring(NAMED.length(), tilde).replace('_', ' ');
+    }
+
     private static int check(byte[] data, int length) {
         CRC32 crc = new CRC32();
         crc.update(data, 0, length);
@@ -83,6 +105,11 @@ public final class ConfigCode {
         String clean = code.replaceAll("\\s+", "");
         if (clean.length() > LIMIT) return null;
         if (clean.startsWith(OLD)) return old(clean.substring(OLD.length()));
+        if (clean.startsWith(NAMED)) {
+            int tilde = clean.indexOf('~');
+            if (tilde < 0) return null;
+            clean = HEAD + clean.substring(tilde + 1);
+        }
         if (!clean.startsWith(HEAD)) return null;
         try {
             byte[] data = Base64.getUrlDecoder().decode(clean.substring(HEAD.length()));

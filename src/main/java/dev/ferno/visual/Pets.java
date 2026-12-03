@@ -15,7 +15,8 @@ import net.minecraft.world.RaycastContext;
 public final class Pets {
     public static final int ID = -777002;
     public static final String[] NAMES = {"Заяц", "Лиса", "Кот", "Волк", "Лягушка", "Аксолотль", "Курица",
-            "Броненосец", "Попугай", "Пчела", "Тихоня"};
+            "Броненосец", "Попугай", "Пчела", "Тихоня", "Котик на плече"};
+    private static final int SHOULDER = 11;
     /** С этого номера питомцы летают */
     private static final int FLYING = 8;
 
@@ -50,6 +51,7 @@ public final class Pets {
             case 8 -> EntityType.PARROT;
             case 9 -> EntityType.BEE;
             case 10 -> EntityType.ALLAY;
+            case 11 -> EntityType.CAT;
             default -> EntityType.RABBIT;
         };
     }
@@ -74,11 +76,17 @@ public final class Pets {
             pet.setId(ID);
             pet.setNoGravity(true);
             pet.setSilent(true);
+            // котёнок на плече совсем маленький
+            if (wanted == SHOULDER && pet instanceof net.minecraft.entity.mob.MobEntity kitten) kitten.setBaby(true);
             pet.refreshPositionAndAngles(owner.getX() + 1, owner.getY(), owner.getZ() + 1, 0, 0);
             mc.world.addEntity(pet);
         }
         pet.setCustomName(Text.literal(kind == 0 ? "Patrik" : NAMES[kind]));
-        pet.setCustomNameVisible(m.flag("name"));
+        pet.setCustomNameVisible(m.flag("name") && kind != SHOULDER);
+        if (kind == SHOULDER) {
+            shoulder(owner);
+            return;
+        }
 
         boolean flies = kind >= FLYING;
         double targetX = owner.getX(), targetZ = owner.getZ(), keep = 2.2;
@@ -120,6 +128,29 @@ public final class Pets {
         pet.setYaw(yaw);
         pet.setHeadYaw(yaw);
         pet.setBodyYaw(yaw);
+    }
+
+    /** Котёнок сидит на правом плече и всё время перебирает лапками */
+    private static void shoulder(ClientPlayerEntity owner) {
+        double rad = Math.toRadians(owner.bodyYaw);
+        double x = owner.getX() - Math.cos(rad) * 0.3;
+        double z = owner.getZ() - Math.sin(rad) * 0.3;
+        double y = owner.getY() + (owner.isSneaking() ? 1.12 : 1.38);
+        // прошлое место нужно игре, чтобы плавно двигать котёнка между тиками
+        pet.lastX = pet.getX();
+        pet.lastY = pet.getY();
+        pet.lastZ = pet.getZ();
+        pet.setPosition(x, y, z);
+        float yaw = owner.bodyYaw;
+        float head = yaw + Math.max(-45f, Math.min(45f, owner.getHeadYaw() - yaw));
+        pet.setYaw(yaw);
+        pet.setPitch(0);
+        if (pet instanceof net.minecraft.entity.LivingEntity living) {
+            living.setBodyYaw(yaw);
+            living.setHeadYaw(head);
+            // лапки двигаются, даже когда ты стоишь на месте
+            living.limbAnimator.updateLimbs(0.75f, 0.5f, 1f);
+        }
     }
 
     private static double ground(MinecraftClient mc, double x, double y, double z, Entity owner) {

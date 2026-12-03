@@ -16,8 +16,8 @@ public final class AutoAccept {
         long now = System.currentTimeMillis();
         if (now - last < 3000) return;
         // в бою не принимаем: телепорт к тебе посреди боя опасен
-        if (Extras.inCombat()) {
-            mc.player.sendMessage(Draw.styled("FERNO • Идёт бой, телепорт от " + name + " не принят"), true);
+        if (Extras.hitPlayerRecently()) {
+            mc.player.sendMessage(Draw.styled("FERNO • Ты только что бил игрока, телепорт от " + name + " не принят"), true);
             return;
         }
         last = now;

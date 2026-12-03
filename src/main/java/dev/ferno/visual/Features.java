@@ -107,6 +107,7 @@ public final class Features {
         hitColor(mc);
         Glint.tick(mc);
         Extras.tick(mc);
+        FrameSync.tick(mc);
         JumpCircles.tick(mc);
         Weather.tick(mc);
         if (mc.player == null || mc.world == null) {
@@ -137,6 +138,7 @@ public final class Features {
         fire(mc);
         Effects.tick(mc);
         Knives.tick(mc);
+        Graffiti.tick(mc);
         Emotes.tick(mc);
         Falls.tick(mc);
     }

@@ -24,7 +24,7 @@ import java.util.Random;
  * в любом биоме. Блоки в мире не меняются
  */
 public final class Weather {
-    private static final int RADIUS = 16, SIZE = RADIUS * 2 + 1;
+    private static final int RADIUS = 22, SIZE = RADIUS * 2 + 1;
     private static final int DROPS = 420, FLAKES = 520;
     private static final double BOX = 26, TALL = 18;
     /** Случайные, но постоянные числа для каждой капли и снежинки: x, z, высота, скорость */
@@ -193,7 +193,10 @@ public final class Weather {
                         // на воду и лаву снег не ложится
                         if (state.getFluidState().isEmpty()) {
                             VoxelShape shape = state.getCollisionShape(world, pos);
-                            if (!shape.isEmpty()) y = top - 1 + shape.getMax(Direction.Axis.Y);
+                            if (!shape.isEmpty()) {
+                                double floor = FloorHeight.of(shape.getBoundingBoxes());
+                                if (floor >= 0) y = top - 1 + floor;
+                            }
                         }
                         pos.setY(top);
                         int sky = world.getLightLevel(LightType.SKY, pos);

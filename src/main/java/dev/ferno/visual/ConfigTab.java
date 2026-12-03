@@ -72,10 +72,10 @@ public final class ConfigTab {
         if (in(mx, my, x, y + 24, 297, 18)) {
             String code = mc.keyboard.getClipboard();
             if (!Config.apply(code)) {
-                say("В буфере нет правильного кода F2-...");
+                say("В буфере нет правильного кода FV-...");
                 return;
             }
-            String saved = Profiles.put(name.isBlank() ? "От друга" : name, code.replaceAll("\\s+", ""));
+            String saved = Profiles.put(!name.isBlank() ? name : ConfigCode.nameOf(code) != null ? ConfigCode.nameOf(code) : "От друга", code.replaceAll("\\s+", ""));
             say(saved == null ? "Код применён" : "Применён и сохранён: " + saved);
             name = "";
             return;
@@ -87,7 +87,7 @@ public final class ConfigTab {
             if (in(mx, my, x + 114, row + 4, 62, 18)) {
                 say(Config.apply(Profiles.code(n)) ? "Загружен: " + n : "Этот конфиг испорчен");
             } else if (in(mx, my, x + 180, row + 4, 62, 18)) {
-                mc.keyboard.setClipboard(Profiles.code(n));
+                mc.keyboard.setClipboard(ConfigCode.named(Profiles.code(n), n));
                 say("Код скопирован. Отправь его другу");
             } else if (in(mx, my, x + 246, row + 4, 46, 18)) {
                 if (n.equals(confirm)) Profiles.remove(n);

@@ -88,6 +88,7 @@ public final class WorldFx {
         if (Config.Module.TARGETESP.active()) target(player, tickDelta);
         FtZones.render(player.getMainHandStack(), feet);
         if (Config.Module.ENTITYESP.active()) EntityEsp.render(mc, tickDelta);
+        Graffiti.render(mc);
         if (Config.Module.PREDICT.active()) Predictions.render(mc, tickDelta);
         Effects.render(mc, tickDelta);
         Weather.render(mc, tickDelta);

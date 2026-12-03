@@ -156,7 +156,7 @@ public class FernoMenu extends Screen {
             ph = height;
             pw = Math.round(height * ratio);
         }
-        c.fill(0, 0, width, height, 0xFF101218);
+        c.fill(0, 0, width, height, 0xFF2A2D36);
         if (own != null) Draw.whole(c, own, (width - pw) / 2, (height - ph) / 2, pw, ph, 0xFFFFFFFF);
         else Draw.image(c, "textures/wall/" + FILES[Config.wallpaper >= OWN ? 0 : Config.wallpaper] + ".png",
                 (width - pw) / 2, (height - ph) / 2, pw, ph);
